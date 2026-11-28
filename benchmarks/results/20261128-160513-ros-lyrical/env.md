@@ -1,0 +1,3 @@
+- 이미지: ros:lyrical (ROS_DISTRO=lyrical)
+- CPU: 10 cores, aarch64, kernel 7.0.14-linuxkit
+- 컴파일러: c++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
