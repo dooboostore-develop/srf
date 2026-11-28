@@ -1,4 +1,4 @@
-#include "krosc/viz/viz.hpp"
+#include "srf/viz/viz.hpp"
 
 #include <QApplication>
 #include <QTimer>
@@ -6,9 +6,9 @@
 #include <cstdio>
 #include <utility>
 
-#include "krosc/viz/viz_window.hpp"
+#include "srf/viz/viz_window.hpp"
 
-namespace krosc::viz {
+namespace srf::viz {
 
 namespace {
 
@@ -37,7 +37,7 @@ ServerAddress parse_server(const std::string& text) {
 
 net::PeerNetworkOptions peer_network_options(const VizOptions& options) {
   net::PeerNetworkOptions network;
-  network.name = "krosc_viz";
+  network.name = "srf_viz";
   if (!options.server.empty()) {
     const ServerAddress address = parse_server(options.server);
     network.add_server(address.host, address.port);
@@ -122,4 +122,4 @@ int Viz::run() {
   return QApplication::exec();
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

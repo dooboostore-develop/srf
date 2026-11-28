@@ -1,11 +1,11 @@
-#include "krosc/simulator/world.hpp"
+#include "srf/simulator/world.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <limits>
 
-namespace krosc::simulator {
+namespace srf::simulator {
 
 namespace {
 constexpr double kEpsilon = 1e-12;
@@ -242,4 +242,4 @@ void World::resolve_walls() {
   }
 }
 
-}  // namespace krosc::simulator
+}  // namespace srf::simulator

@@ -1,13 +1,13 @@
-#include "krosc/viz/viz_model.hpp"
+#include "srf/viz/viz_model.hpp"
 
 #include <chrono>
 #include <utility>
 
-#include "krosc/msgs/rcl_interfaces.hpp"
-#include "krosc/parameter_rpc.hpp"
-#include "krosc/control/controller_manager.hpp"
+#include "srf/msgs/rcl_interfaces.hpp"
+#include "srf/parameter_rpc.hpp"
+#include "srf/control/controller_manager.hpp"
 
-namespace krosc::viz {
+namespace srf::viz {
 
 namespace {
 constexpr const char* kRosoutTopic = "rosout";
@@ -391,14 +391,14 @@ std::optional<ParamValue> VizModel::get_parameter(const std::string& node_name,
 bool VizModel::switch_controller(const std::vector<std::string>& start,
                                  const std::vector<std::string>& stop, int strictness,
                                  std::string& error) {
-  krosc::control::SwitchControllerRequest request;
+  srf::control::SwitchControllerRequest request;
   request.start_controllers = start;
   request.stop_controllers = stop;
   request.strictness = strictness;
   try {
     const auto response =
-        node_.call_service<krosc::control::SwitchControllerRequest,
-                           krosc::control::SwitchControllerResponse>(
+        node_.call_service<srf::control::SwitchControllerRequest,
+                           srf::control::SwitchControllerResponse>(
             "controller_manager/switch_controller", request);
     error = response.message;
     return response.ok;
@@ -532,4 +532,4 @@ bool VizModel::cancel_navigation(std::string& error) {
   }
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

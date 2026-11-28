@@ -1,10 +1,10 @@
-#include "krosc/viz_web/context_link.hpp"
+#include "srf/viz_web/context_link.hpp"
 
 #include <chrono>
 #include <map>
 #include <utility>
 
-namespace krosc::viz_web {
+namespace srf::viz_web {
 
 struct ContextLink::Impl {
   explicit Impl(Context& context_value) : context(context_value) {}
@@ -198,4 +198,4 @@ std::string ContextLink::endpoint() const { return impl_ ? impl_->endpoint() : s
 
 bool ContextLink::send(const net::Frame& frame) { return impl_ && impl_->send(frame); }
 
-}  // namespace krosc::viz_web
+}  // namespace srf::viz_web

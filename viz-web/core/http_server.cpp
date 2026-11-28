@@ -1,4 +1,4 @@
-#include "krosc/viz_web/http_server.hpp"
+#include "srf/viz_web/http_server.hpp"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -23,14 +23,14 @@
 #include <stdexcept>
 #include <utility>
 
-#include "krosc/net/net_protocol.hpp"
-#include "krosc/viz_web/websocket.hpp"
+#include "srf/net/net_protocol.hpp"
+#include "srf/viz_web/websocket.hpp"
 
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif
 
-namespace krosc::viz_web {
+namespace srf::viz_web {
 
 namespace {
 
@@ -571,4 +571,4 @@ void HttpServer::clear_cache() {
   cache_.clear();
 }
 
-}  // namespace krosc::viz_web
+}  // namespace srf::viz_web

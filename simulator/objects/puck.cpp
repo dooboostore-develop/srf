@@ -1,8 +1,8 @@
-#include "krosc/simulator/objects/puck.hpp"
+#include "srf/simulator/objects/puck.hpp"
 
 #include <utility>
 
-namespace krosc::simulator {
+namespace srf::simulator {
 
 Puck::Puck(PuckShape puck_shape, std::array<double, 3> puck_color) {
   radius = 0.06;
@@ -14,4 +14,4 @@ Puck::Puck(PuckShape puck_shape, std::array<double, 3> puck_color) {
   color = puck_color;
 }
 
-}  // namespace krosc::simulator
+}  // namespace srf::simulator

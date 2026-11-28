@@ -1,4 +1,4 @@
-#include "krosc/viz_web/web_rpc.hpp"
+#include "srf/viz_web/web_rpc.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -12,16 +12,16 @@
 #include <thread>
 #include <utility>
 
-#include "krosc/action.hpp"
-#include "krosc/context.hpp"
-#include "krosc/msgs.hpp"
-#include "krosc/msgs/nav2_msgs.hpp"
-#include "krosc/msgs/nav2_srv.hpp"
-#include "krosc/msgs/rcl_interfaces.hpp"
-#include "krosc/parameter_rpc.hpp"
-#include "krosc/control/controller_manager.hpp"
+#include "srf/action.hpp"
+#include "srf/context.hpp"
+#include "srf/msgs.hpp"
+#include "srf/msgs/nav2_msgs.hpp"
+#include "srf/msgs/nav2_srv.hpp"
+#include "srf/msgs/rcl_interfaces.hpp"
+#include "srf/parameter_rpc.hpp"
+#include "srf/control/controller_manager.hpp"
 
-namespace krosc::viz_web {
+namespace srf::viz_web {
 
 namespace {
 
@@ -548,7 +548,7 @@ void register_default_web_rpc(WebRpc& rpc, Context& context) {
   });
 
   rpc.add("controller/switch", [&context](const Json& params, const WebRpc::Notify&) {
-    krosc::control::SwitchControllerRequest request;
+    srf::control::SwitchControllerRequest request;
     for (const auto& item : params["start"].as_array()) {
       request.start_controllers.push_back(item.as_string());
     }
@@ -556,8 +556,8 @@ void register_default_web_rpc(WebRpc& rpc, Context& context) {
       request.stop_controllers.push_back(item.as_string());
     }
     request.strictness = params["strictness"].as_int(1);
-    const auto response = context.services().call<krosc::control::SwitchControllerRequest,
-                                                  krosc::control::SwitchControllerResponse>(
+    const auto response = context.services().call<srf::control::SwitchControllerRequest,
+                                                  srf::control::SwitchControllerResponse>(
         "controller_manager/switch_controller", request);
     Json result = Json::object();
     result["ok"] = response.ok;
@@ -575,4 +575,4 @@ void register_default_web_rpc(WebRpc& rpc, Context& context) {
   });
 }
 
-}  // namespace krosc::viz_web
+}  // namespace srf::viz_web

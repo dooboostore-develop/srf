@@ -1,13 +1,13 @@
-#include "krosc/viz/plugins/registry.hpp"
+#include "srf/viz/plugins/registry.hpp"
 
 #include <memory>
 
-#include "krosc/viz/plugins/manipulator_plugin.hpp"
-#include "krosc/viz/plugins/navigation_plugin.hpp"
-#include "krosc/viz/plugins/slam_plugin.hpp"
-#include "krosc/viz/plugins/teleop_plugin.hpp"
+#include "srf/viz/plugins/manipulator_plugin.hpp"
+#include "srf/viz/plugins/navigation_plugin.hpp"
+#include "srf/viz/plugins/slam_plugin.hpp"
+#include "srf/viz/plugins/teleop_plugin.hpp"
 
-namespace krosc::viz {
+namespace srf::viz {
 
 void register_core_plugins(VizPluginRegistry& registry, const std::vector<std::string>& ids) {
   for (const auto& id : ids) {
@@ -23,4 +23,4 @@ void register_core_plugins(VizPluginRegistry& registry, const std::vector<std::s
   }
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

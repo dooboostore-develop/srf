@@ -1,4 +1,4 @@
-#include "krosc/viz/viz_window.hpp"
+#include "srf/viz/viz_window.hpp"
 
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
@@ -40,14 +40,14 @@
 #include <utility>
 #include <vector>
 
-#include "krosc/tf/math.hpp"
-#include "krosc/viz/key_bindings.hpp"
-#include "krosc/urdf.hpp"
-#include "krosc/viz/map_view.hpp"
-#include "krosc/msgs.hpp"
-#include "krosc/qos.hpp"
+#include "srf/tf/math.hpp"
+#include "srf/viz/key_bindings.hpp"
+#include "srf/urdf.hpp"
+#include "srf/viz/map_view.hpp"
+#include "srf/msgs.hpp"
+#include "srf/qos.hpp"
 
-namespace krosc::viz {
+namespace srf::viz {
 
 namespace {
 
@@ -93,7 +93,7 @@ constexpr ToggleSpec kToggles[] = {
 }  // namespace
 
 VizWindow::VizWindow(Context& context, QWidget* parent) : QMainWindow(parent), model_(context) {
-  setWindowTitle("krosc viz");
+  setWindowTitle("srf viz");
   resize(1440, 860);
   setStyleSheet(kStyle);
 
@@ -197,7 +197,7 @@ void VizWindow::build_panel(QWidget* panel) {
   layout->setContentsMargins(16, 14, 16, 12);
   layout->setSpacing(8);
 
-  auto* title = new QLabel("krosc viz", panel);
+  auto* title = new QLabel("srf viz", panel);
   title->setObjectName("Title");
   layout->addWidget(title);
   auto* subtitle = new QLabel("topic-driven viewer · Qt6 / QPainter", panel);
@@ -511,4 +511,4 @@ bool VizWindow::save_screenshot(const QString& path) {
   return pixmap.save(path);
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

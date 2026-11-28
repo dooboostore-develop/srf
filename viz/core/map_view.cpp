@@ -1,4 +1,4 @@
-#include "krosc/viz/map_view.hpp"
+#include "srf/viz/map_view.hpp"
 
 #include <QFocusEvent>
 #include <QKeyEvent>
@@ -17,12 +17,12 @@
 #include <string>
 #include <vector>
 
-#include "krosc/tf/math.hpp"
-#include "krosc/viz/costmap_color.hpp"
-#include "krosc/viz/key_bindings.hpp"
-#include "krosc/tf/tf.hpp"
+#include "srf/tf/math.hpp"
+#include "srf/viz/costmap_color.hpp"
+#include "srf/viz/key_bindings.hpp"
+#include "srf/tf/tf.hpp"
 
-namespace krosc::viz {
+namespace srf::viz {
 
 MapView2D::MapView2D(VizModel& model, QWidget* parent) : QWidget(parent), model_(model) {
   setMinimumSize(180, 150);
@@ -615,4 +615,4 @@ void MapView2D::wheelEvent(QWheelEvent* event) {
   update();
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

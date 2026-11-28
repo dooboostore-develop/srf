@@ -1,4 +1,4 @@
-#include "krosc/viz/plugins/teleop_plugin.hpp"
+#include "srf/viz/plugins/teleop_plugin.hpp"
 
 #include <QAbstractSlider>
 #include <QAbstractSpinBox>
@@ -20,12 +20,12 @@
 #include <algorithm>
 #include <cmath>
 
-#include "krosc/viz/key_bindings.hpp"
-#include "krosc/viz/map_view.hpp"
-#include "krosc/viz/scene_view.hpp"
-#include "krosc/viz/viz_window.hpp"
+#include "srf/viz/key_bindings.hpp"
+#include "srf/viz/map_view.hpp"
+#include "srf/viz/scene_view.hpp"
+#include "srf/viz/viz_window.hpp"
 
-namespace krosc::viz {
+namespace srf::viz {
 
 TeleopPlugin::TeleopPlugin() : VizPlugin({"teleop", "Teleop", "1.0", {}}) {}
 
@@ -249,4 +249,4 @@ bool TeleopPlugin::eventFilter(QObject* watched, QEvent* event) {
   return false;
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

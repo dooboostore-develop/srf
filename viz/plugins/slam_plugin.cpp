@@ -1,4 +1,4 @@
-#include "krosc/viz/plugins/slam_plugin.hpp"
+#include "srf/viz/plugins/slam_plugin.hpp"
 
 #include <QComboBox>
 #include <QDockWidget>
@@ -15,13 +15,13 @@
 #include <sstream>
 #include <vector>
 
-#include "krosc/msgs.hpp"
-#include "krosc/msgs/nav2_srv.hpp"
-#include "krosc/qos.hpp"
-#include "krosc/viz/viz_model.hpp"
-#include "krosc/viz/viz_window.hpp"
+#include "srf/msgs.hpp"
+#include "srf/msgs/nav2_srv.hpp"
+#include "srf/qos.hpp"
+#include "srf/viz/viz_model.hpp"
+#include "srf/viz/viz_window.hpp"
 
-namespace krosc::viz {
+namespace srf::viz {
 
 SlamPlugin::SlamPlugin() : VizPlugin({"slam", "SLAM / Map", "1.0", {"slam_status", "map_list"}}) {}
 SlamPlugin::~SlamPlugin() { shutdown(); }
@@ -317,4 +317,4 @@ void SlamPlugin::refresh() {
   status_label_->setText(status);
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

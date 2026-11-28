@@ -9,7 +9,7 @@ simulator/
   worlds/     바로 쓰는 월드 예제 (MazeWorld, RoomWorld)
   objects/    바로 쓰는 오브젝트 예제 (Puck, BoxObstacle, CylinderObstacle)
   robots/     바로 쓰는 로봇 예제 (TurtleBot + URDF)
-  apps/demo/  krosc_simulator 데모 앱. RobotBridge/MapPublisher 같은 토픽 연결 코드는 여기에만 있다.
+  apps/demo/  srf_simulator 데모 앱. RobotBridge/MapPublisher 같은 토픽 연결 코드는 여기에만 있다.
 ```
 
 ## 코어에 넣는 것
@@ -29,7 +29,7 @@ MyWorld world;                                  // World 상속
 auto robot_holder = std::make_unique<MyRobot>();// SimulatorRobot 상속
 auto* robot = static_cast<MyRobot*>(world.add(std::move(robot_holder)));
 
-krosc::simulator::Simulator simulator(context, world, *robot);
+srf::simulator::Simulator simulator(context, world, *robot);
 simulator.start();
 
 auto snapshot = simulator.snapshots().latest(); // 화면/텔레메트리용

@@ -1,4 +1,4 @@
-#include "krosc/simulator/simulator_window.hpp"
+#include "srf/simulator/simulator_window.hpp"
 
 #include <QFocusEvent>
 #include <QFont>
@@ -20,11 +20,11 @@
 #include <limits>
 #include <utility>
 
-#include "krosc/node.hpp"
-#include "krosc/qos.hpp"
-#include "krosc/tf/math.hpp"
+#include "srf/node.hpp"
+#include "srf/qos.hpp"
+#include "srf/tf/math.hpp"
 
-namespace krosc::simulator {
+namespace srf::simulator {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
@@ -79,7 +79,7 @@ std::vector<QVector4D> clip_near_plane(const std::vector<QVector4D>& input) {
 }
 }  // namespace
 
-SimulatorView::SimulatorView(std::vector<Wall> walls, SnapshotStore& store, krosc::Node& node,
+SimulatorView::SimulatorView(std::vector<Wall> walls, SnapshotStore& store, srf::Node& node,
                  std::string teleop_topic, QWidget* parent)
     : QWidget(parent), walls_(std::move(walls)), store_(store), node_(node),
       teleop_topic_(std::move(teleop_topic)) {
@@ -707,11 +707,11 @@ void SimulatorView::publish_teleop() {
   last_angular_ = angular;
 }
 
-SimulatorWindow::SimulatorWindow(std::vector<Wall> walls, SnapshotStore& store, krosc::Node& node,
+SimulatorWindow::SimulatorWindow(std::vector<Wall> walls, SnapshotStore& store, srf::Node& node,
                      std::string teleop_topic, std::vector<QWidget*> side_panels,
                      QWidget* parent)
     : QMainWindow(parent) {
-  setWindowTitle("krosc sim (truth)");
+  setWindowTitle("srf sim (truth)");
   resize(side_panels.empty() ? 760 : 1040, 860);
   splitter_ = new QSplitter(Qt::Horizontal, this);
   view_ = new SimulatorView(std::move(walls), store, node, std::move(teleop_topic), splitter_);
@@ -754,4 +754,4 @@ bool SimulatorWindow::save_screenshot(const QString& path) {
   return grab().save(path);
 }
 
-}  // namespace krosc::simulator
+}  // namespace srf::simulator

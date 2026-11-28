@@ -1,11 +1,11 @@
-#include "krosc/viz/viz_cli.hpp"
+#include "srf/viz/viz_cli.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <sstream>
 #include <vector>
 
-namespace krosc::viz {
+namespace srf::viz {
 
 namespace {
 
@@ -150,4 +150,4 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
   return true;
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

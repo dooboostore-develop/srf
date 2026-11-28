@@ -1,4 +1,4 @@
-#include "krosc/viz_web/json.hpp"
+#include "srf/viz_web/json.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -6,7 +6,7 @@
 #include <iomanip>
 #include <sstream>
 
-namespace krosc::viz_web {
+namespace srf::viz_web {
 
 namespace {
 
@@ -439,4 +439,4 @@ std::string Json::dump() const {
   return out.str();
 }
 
-}  // namespace krosc::viz_web
+}  // namespace srf::viz_web

@@ -14,16 +14,16 @@
 쓰는 법:
 
 ```cpp
-krosc::viz::VizPluginRegistry registry;
-krosc::viz::register_core_plugins(registry, {"slam", "navigation"});
+srf::viz::VizPluginRegistry registry;
+srf::viz::register_core_plugins(registry, {"slam", "navigation"});
 registry.add("my_plugin", [] { return std::make_unique<MyPlugin>(); });
 
-krosc::viz::VizOptions options;
+srf::viz::VizOptions options;
 bool help = false;
 std::string error;
-krosc::viz::parse_viz_options(argc, argv, defaults, options, help, error);
+srf::viz::parse_viz_options(argc, argv, defaults, options, help, error);
 
-krosc::viz::Viz viz(std::move(options), std::move(registry));
+srf::viz::Viz viz(std::move(options), std::move(registry));
 return viz.run();
 ```
 

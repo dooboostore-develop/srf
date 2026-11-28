@@ -1,8 +1,8 @@
-#include "krosc/simulator/snapshot.hpp"
+#include "srf/simulator/snapshot.hpp"
 
 #include <utility>
 
-namespace krosc::simulator {
+namespace srf::simulator {
 
 void SnapshotStore::set(std::shared_ptr<const SimulatorSnapshot> snapshot) {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -53,4 +53,4 @@ void SnapshotRecorder::record() {
   store_.set(std::move(snapshot));
 }
 
-}  // namespace krosc::simulator
+}  // namespace srf::simulator

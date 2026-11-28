@@ -8,9 +8,6 @@ SRF는 C++20으로 만든 로봇 프레임워크입니다. 노드, 토픽, 타�
 
 ![시뮬레이터(왼쪽, 진실)와 뷰어(오른쪽, 로봇이 내보낸 토픽)](docs/vnc.png)
 
-> 코드 네임스페이스와 타깃 이름은 아직 이전 이름인 `krosc`를 씁니다 (`krosc::Node`, `krosc_core`).
-> `srf`로 바꾸는 작업은 따로 진행합니다.
-
 ## 철학
 
 ### 1. 단순하게 (Simple)
@@ -42,7 +39,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 
-./build/simulator/krosc_simulator          # 시뮬레이터 + 뷰어 두 창
+./build/simulator/srf_simulator          # 시뮬레이터 + 뷰어 두 창
 ```
 
 - 왼쪽 창은 시뮬레이션 내부의 **진실**, 오른쪽 창은 로봇이 토픽으로 내보낸 **추정**입니다. 둘의 차이로 오도메트리·필터가 얼마나 벗어나는지 바로 보입니다.
@@ -58,8 +55,8 @@ ctest --test-dir build --output-on-failure
 ### 웹 뷰어
 
 ```bash
-./build/simulator/krosc_simulator --server 9000 &   # 시뮬레이터가 9000에서 피어 연결을 받는다
-./build/viz-web/krosc_viz_web --robot 127.0.0.1:9000 --port 8080
+./build/simulator/srf_simulator --server 9000 &   # 시뮬레이터가 9000에서 피어 연결을 받는다
+./build/viz-web/srf_viz_web --robot 127.0.0.1:9000 --port 8080
 # 브라우저: http://localhost:8080/
 ```
 
@@ -73,22 +70,22 @@ ctest --test-dir build --output-on-failure
 #include <csignal>
 #include <thread>
 
-#include "krosc/krosc.hpp"
+#include "srf/app.hpp"
 
-class Talker : public krosc::Node {
+class Talker : public srf::Node {
  public:
-  explicit Talker(krosc::Context& context) : Node(context, "talker") {
+  explicit Talker(srf::Context& context) : Node(context, "talker") {
     rate_ = declare_parameter<double>("rate", 10.0, [](double hz) { return hz > 0.0; });
-    chatter_ = create_publisher<krosc::msgs::String>("chatter");
+    chatter_ = create_publisher<srf::msgs::String>("chatter");
     timer_ = create_timer(1.0 / rate_.value(), [this] {
-      chatter_.publish(krosc::msgs::String{"hello " + std::to_string(count_++)});  // count_에 락 불필요
+      chatter_.publish(srf::msgs::String{"hello " + std::to_string(count_++)});  // count_에 락 불필요
     });
   }
 
  private:
-  krosc::Parameter<double> rate_;
-  krosc::Publisher<krosc::msgs::String> chatter_;
-  krosc::Timer timer_;
+  srf::Parameter<double> rate_;
+  srf::Publisher<srf::msgs::String> chatter_;
+  srf::Timer timer_;
   int count_ = 0;
 };
 
@@ -96,8 +93,8 @@ std::atomic<bool> running{true};
 
 int main() {
   std::signal(SIGINT, [](int) { running = false; });
-  krosc::Krosc app([](krosc::Context& context) {
-    std::vector<std::unique_ptr<krosc::Node>> nodes;
+  srf::App app([](srf::Context& context) {
+    std::vector<std::unique_ptr<srf::Node>> nodes;
     nodes.push_back(std::make_unique<Talker>(context));
     return nodes;
   });
@@ -110,13 +107,13 @@ int main() {
 ### 구독 · 서비스 · TF
 
 ```cpp
-subscribe<krosc::msgs::LaserScan>("scan", [this](const auto& scan) { on_scan(scan); }, krosc::QOS_SENSOR_DATA);
+subscribe<srf::msgs::LaserScan>("scan", [this](const auto& scan) { on_scan(scan); }, srf::QOS_SENSOR_DATA);
 
-create_service<krosc::msgs::SetBoolRequest, krosc::msgs::SetBoolResponse>(
-    "enable", [](const auto& request) { return krosc::msgs::SetBoolResponse{request.data, "ok"}; });
+create_service<srf::msgs::SetBoolRequest, srf::msgs::SetBoolResponse>(
+    "enable", [](const auto& request) { return srf::msgs::SetBoolResponse{request.data, "ok"}; });
 
-krosc::Buffer buffer;
-krosc::TransformListener listener(buffer, *this);
+srf::Buffer buffer;
+srf::TransformListener listener(buffer, *this);
 const auto map_to_scan = buffer.lookup_transform("map", "base_scan");
 ```
 
@@ -157,14 +154,14 @@ const auto map_to_scan = buffer.lookup_transform("map", "base_scan");
 `host`(내가 열 주소)와 `servers`(붙을 상대)만 주면 프로세스끼리 토픽·서비스·액션·파라미터를 TCP로 주고받습니다. 둘 다 비우면 네트워크 없이 local-only로 돕니다.
 
 ```cpp
-krosc::net::PeerNetworkOptions network;
+srf::net::PeerNetworkOptions network;
 network.name = "robot";
 network.host = "0.0.0.0";            // 9100에서 대기
 network.port = 9100;
 network.add_server("192.168.0.12", 9100);
 network.receive_remap["cmd_vel"] = "cmd_vel_teleop";   // 원격 cmd_vel을 다른 이름으로 받기
 
-krosc::Krosc app(create_nodes, network);
+srf::App app(create_nodes, network);
 ```
 
 - **상대가 구독한 토픽만** 보냅니다. 아무도 안 보면 직렬화도 하지 않습니다.
@@ -178,7 +175,7 @@ krosc::Krosc app(create_nodes, network);
 
 | 디렉터리 | 내용 |
 |---|---|
-| `engine/` | 코어 `krosc_core`: Node/Context, 토픽+QoS, 실행기, 타이머, 파라미터, 서비스, 액션, TF, URDF, 메시지, PeerNetwork, 기본 노드 |
+| `engine/` | 코어 `srf_core`: Node/Context, 토픽+QoS, 실행기, 타이머, 파라미터, 서비스, 액션, TF, URDF, 메시지, PeerNetwork, 기본 노드 |
 | `engine/.../nodes/` | 오도메트리, EKF, 로봇 상태 발행, 속도 다중화·스무딩, 충돌 감시, 지도 서버/저장/카탈로그, SLAM |
 | `engine/.../nodes/nav2/` | 내비게이션: costmap, 전역 계획기(Navfn, Theta*, Smac 2D/Hybrid), 지역 제어기(Pure Pursuit, DWB, MPPI, Rotation Shim), 행동 트리 내비게이터 |
 | `engine/.../control/` | 하드웨어 제어: 컨트롤러 매니저, 관절 상태 발행, 궤적·순방향·차동 구동 컨트롤러 |
@@ -203,7 +200,7 @@ Qt 뷰어 패널은 `VizPluginRegistry`, 웹 패널은 `VizWebPluginRegistry` + 
 
 ## 성능
 
-`./build/engine/krosc_bench`, `krosc_net_bench` (대략값, 기기마다 다름):
+`./build/engine/srf_bench`, `srf_net_bench` (대략값, 기기마다 다름):
 
 ```
 pub/sub inline        ~200 ns/op   (콜백 포함)
@@ -219,14 +216,13 @@ peer RPC RTT          p50 ~0.09 ms (loopback)
 
 ```bash
 ctest --test-dir build --output-on-failure
-KROSC_STRESS=1 KROSC_TEST_FILTER=concurrency ./build/engine/krosc_core_tests   # 동시성 스트레스 (TSan 빌드 권장)
+SRF_STRESS=1 SRF_TEST_FILTER=concurrency ./build/engine/srf_core_tests   # 동시성 스트레스 (TSan 빌드 권장)
 ```
 
 테스트 프레임워크 없이 `engine/tests/test_framework.hpp` 하나로 돕니다. 토픽·QoS·실행 줄·타이머·파라미터·TF·URDF·서비스·액션·네트워크·내비게이션·제어·팔 계획·시뮬레이터를 다룹니다.
 
 ## 다음
 
-- [ ] 코드 네임스페이스·타깃 이름을 `srf`로
 - [ ] 진단 집계(Diagnostic updater/aggregator)
 - [ ] 기록·재생 (bag)
 - [ ] 네트워크: 인증/암호화, 다중 클라이언트 심화

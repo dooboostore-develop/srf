@@ -1,4 +1,4 @@
-#include "krosc/viz/plugins/navigation_plugin.hpp"
+#include "srf/viz/plugins/navigation_plugin.hpp"
 
 #include <QAbstractSpinBox>
 #include <QApplication>
@@ -17,16 +17,16 @@
 #include <map>
 #include <sstream>
 
-#include "krosc/tf/math.hpp"
-#include "krosc/msgs.hpp"
-#include "krosc/qos.hpp"
-#include "krosc/viz/key_bindings.hpp"
-#include "krosc/viz/map_view.hpp"
-#include "krosc/viz/scene_view.hpp"
-#include "krosc/viz/viz_model.hpp"
-#include "krosc/viz/viz_window.hpp"
+#include "srf/tf/math.hpp"
+#include "srf/msgs.hpp"
+#include "srf/qos.hpp"
+#include "srf/viz/key_bindings.hpp"
+#include "srf/viz/map_view.hpp"
+#include "srf/viz/scene_view.hpp"
+#include "srf/viz/viz_model.hpp"
+#include "srf/viz/viz_window.hpp"
 
-namespace krosc::viz {
+namespace srf::viz {
 
 NavigationPlugin::NavigationPlugin()
     : VizPlugin({"navigation", "Navigation", "1.0", {"slam_status", "map_status", "tf"}}) {}
@@ -501,4 +501,4 @@ void NavigationPlugin::refresh_costmap_state() {
                               .arg(QString::fromStdString(values["local.height"])));
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

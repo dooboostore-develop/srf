@@ -1,10 +1,10 @@
-#include "krosc/viz_web/viz_web_cli.hpp"
+#include "srf/viz_web/viz_web_cli.hpp"
 
 #include <cstdio>
 #include <stdexcept>
 #include <string>
 
-namespace krosc::viz_web {
+namespace srf::viz_web {
 
 namespace {
 
@@ -65,7 +65,7 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
   help = false;
   error.clear();
 
-  std::string program = argc > 0 && argv[0] != nullptr ? argv[0] : "krosc_viz_web";
+  std::string program = argc > 0 && argv[0] != nullptr ? argv[0] : "srf_viz_web";
   const std::size_t slash = program.find_last_of('/');
   if (slash != std::string::npos) {
     program = program.substr(slash + 1);
@@ -103,4 +103,4 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
   return true;
 }
 
-}  // namespace krosc::viz_web
+}  // namespace srf::viz_web

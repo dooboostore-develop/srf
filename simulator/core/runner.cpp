@@ -1,10 +1,10 @@
-#include "krosc/simulator/runner.hpp"
+#include "srf/simulator/runner.hpp"
 
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
-namespace krosc::simulator {
+namespace srf::simulator {
 
 SimulationRunner::SimulationRunner(World& world, double step_hz) : world_(world), dt_(1.0 / step_hz) {
   if (!(step_hz > 0.0)) {
@@ -92,4 +92,4 @@ void SimulationRunner::loop() {
   }
 }
 
-}  // namespace krosc::simulator
+}  // namespace srf::simulator

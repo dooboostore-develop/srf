@@ -1,11 +1,11 @@
-#include "krosc/simulator/worlds/maze_world.hpp"
+#include "srf/simulator/worlds/maze_world.hpp"
 
 #include <cmath>
 #include <memory>
 #include <stdexcept>
 #include <utility>
 
-namespace krosc::simulator {
+namespace srf::simulator {
 
 namespace {
 
@@ -100,4 +100,4 @@ msgs::Pose2D MazeWorld::free_spot(std::mt19937& rng, double radius) const {
   throw std::runtime_error("퍽을 놓을 빈 곳을 찾지 못했다");
 }
 
-}  // namespace krosc::simulator
+}  // namespace srf::simulator

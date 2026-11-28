@@ -1,7 +1,7 @@
-#include "krosc/viz/scene_view.hpp"
+#include "srf/viz/scene_view.hpp"
 
-#include "krosc/viz/costmap_color.hpp"
-#include "krosc/viz/key_bindings.hpp"
+#include "srf/viz/costmap_color.hpp"
+#include "srf/viz/key_bindings.hpp"
 
 #include <QAction>
 #include <QFocusEvent>
@@ -30,9 +30,9 @@
 #include <set>
 #include <utility>
 
-#include "krosc/tf/math.hpp"
+#include "srf/tf/math.hpp"
 
-namespace krosc::viz {
+namespace srf::viz {
 
 namespace {
 
@@ -672,9 +672,9 @@ std::optional<std::string> SceneView::resolve_mesh_path(const std::string& filen
     return std::nullopt;  // turtlebot3 base/wheel 메시는 기존 collision 도형으로 그린다
   }
   const std::string relative = filename.substr(std::char_traits<char>::length(kPrefix));
-  for (const char* root : {"krosc_ws/engine/description/", "krosc_ws/simulator/robot/",
-                           "krosc_ws/robot/description/",
-                           "../krosc_ws/engine/description/", "../../krosc_ws/engine/description/"}) {
+  for (const char* root : {"srf-default-ws/engine/description/", "srf-default-ws/simulator/robot/",
+                           "srf-default-ws/robot/description/",
+                           "../srf-default-ws/engine/description/", "../../srf-default-ws/engine/description/"}) {
     const std::string candidate = std::string(root) + relative;
     if (std::filesystem::is_regular_file(candidate)) {
       return candidate;
@@ -1159,7 +1159,7 @@ void SceneView::draw_hud(QPainter& painter) const {
                     .arg(yaw * 180.0 / kPi, 0, 'f', 0);
   }
   QStringList lines;
-  lines << "krosc viz";
+  lines << "srf viz";
   lines << QString("fixed: %1   follow: %2   fps: %3")
                .arg(QString::fromStdString(model_.fixed_frame()))
                .arg(follow_ ? "on" : "off")
@@ -1663,4 +1663,4 @@ void SceneView::publish_teleop() {
   }
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

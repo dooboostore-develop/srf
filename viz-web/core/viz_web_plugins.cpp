@@ -1,8 +1,8 @@
-#include "krosc/viz_web/viz_web_plugins.hpp"
+#include "srf/viz_web/viz_web_plugins.hpp"
 
 #include <cstdio>
 
-namespace krosc::viz_web {
+namespace srf::viz_web {
 
 namespace {
 
@@ -78,4 +78,4 @@ void register_core_web_plugins(VizWebPluginRegistry& registry,
   }
 }
 
-}  // namespace krosc::viz_web
+}  // namespace srf::viz_web

@@ -1,4 +1,4 @@
-#include "krosc/viz/plugins/manipulator_plugin.hpp"
+#include "srf/viz/plugins/manipulator_plugin.hpp"
 
 #include <QComboBox>
 #include <QDockWidget>
@@ -16,12 +16,12 @@
 #include <map>
 #include <string>
 
-#include "krosc/msgs.hpp"
-#include "krosc/qos.hpp"
-#include "krosc/viz/viz_model.hpp"
-#include "krosc/viz/viz_window.hpp"
+#include "srf/msgs.hpp"
+#include "srf/qos.hpp"
+#include "srf/viz/viz_model.hpp"
+#include "srf/viz/viz_window.hpp"
 
-namespace krosc::viz {
+namespace srf::viz {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
@@ -219,7 +219,7 @@ void ManipulatorPlugin::initialize(VizHost& host) {
   dock_->setWidget(panel);
   host.add_dock(dock_, Qt::RightDockWidgetArea);
   move_client_ = std::make_unique<MoveClient>(host.model().node().context(),
-                                              krosc::msgs::moveit::MOVE_ACTION);
+                                              srf::msgs::moveit::MOVE_ACTION);
   send_timer_ = new QTimer(this);
   connect(send_timer_, &QTimer::timeout, this, &ManipulatorPlugin::send_target);
   send_timer_->start(50);
@@ -255,7 +255,7 @@ void ManipulatorPlugin::cancel_moveit_if_executing() {
   if (host_ == nullptr) {
     return;
   }
-  if (move_handle_ && move_handle_->status() == krosc::GoalStatus::Accepted) {
+  if (move_handle_ && move_handle_->status() == srf::GoalStatus::Accepted) {
     (void)move_handle_->cancel();
   }
 }
@@ -281,15 +281,15 @@ void ManipulatorPlugin::send_move_preset(const std::string& preset) {
   if (host_ == nullptr || move_client_ == nullptr) {
     return;
   }
-  if (move_handle_ && move_handle_->status() == krosc::GoalStatus::Accepted) {
+  if (move_handle_ && move_handle_->status() == srf::GoalStatus::Accepted) {
     return;
   }
-  krosc::msgs::moveit::MoveGroupGoal goal;
+  srf::msgs::moveit::MoveGroupGoal goal;
   goal.preset = preset;
   goal.cartesian = false;
   goal.plan_only = false;
   move_handle_ = move_client_->send_goal(
-      goal, [this](const krosc::msgs::moveit::MoveGroupFeedback& feedback) {
+      goal, [this](const srf::msgs::moveit::MoveGroupFeedback& feedback) {
         set_status(QString("MoveIt %1 %2%")
                        .arg(QString::fromStdString(feedback.state))
                        .arg(static_cast<int>(feedback.progress * 100.0)));
@@ -494,4 +494,4 @@ QString ManipulatorPlugin::error_summary() const {
   return errors.join(" ");
 }
 
-}  // namespace krosc::viz
+}  // namespace srf::viz

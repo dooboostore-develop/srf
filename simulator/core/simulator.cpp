@@ -1,16 +1,16 @@
-#include "krosc/simulator/simulator.hpp"
+#include "srf/simulator/simulator.hpp"
 
 #include <stdexcept>
 #include <utility>
 
-#include "krosc/context.hpp"
-#include "krosc/simulator/runner.hpp"
-#include "krosc/time/time.hpp"
+#include "srf/context.hpp"
+#include "srf/simulator/runner.hpp"
+#include "srf/time/time.hpp"
 
-namespace krosc::simulator {
+namespace srf::simulator {
 
 struct Simulator::Impl {
-  Impl(krosc::Context& context_value, World& world_value, SimulatorRobot& robot_value,
+  Impl(srf::Context& context_value, World& world_value, SimulatorRobot& robot_value,
        const SimulatorOptions& options)
       : world(world_value), robot(robot_value), recorder(world_value, robot_value),
         runner(world_value, options.step_hz) {
@@ -35,7 +35,7 @@ struct Simulator::Impl {
   bool started = false;
 };
 
-Simulator::Simulator(krosc::Context& context, World& world, SimulatorRobot& robot,
+Simulator::Simulator(srf::Context& context, World& world, SimulatorRobot& robot,
                      SimulatorOptions options)
     : impl_(std::make_unique<Impl>(context, world, robot, options)) {}
 
@@ -63,4 +63,4 @@ SimulationRunner& Simulator::runner() { return impl_->runner; }
 SnapshotStore& Simulator::snapshots() { return impl_->recorder.store(); }
 const SnapshotStore& Simulator::snapshots() const { return impl_->recorder.store(); }
 
-}  // namespace krosc::simulator
+}  // namespace srf::simulator

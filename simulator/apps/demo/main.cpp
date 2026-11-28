@@ -11,25 +11,25 @@
 #include <string>
 #include <vector>
 
-#include "krosc/krosc.hpp"
-#include "krosc/msgs.hpp"
-#include "krosc/nodes/diff_drive_odometry.hpp"
-#include "krosc/nodes/ekf.hpp"
-#include "krosc/nodes/robot_state_publisher.hpp"
-#include "krosc/qos.hpp"
-#include "krosc/simulator/robots/turtlebot/turtlebot.hpp"
-#include "krosc/simulator/simulator.hpp"
-#include "krosc/simulator/simulator_window.hpp"
-#include "krosc/simulator/worlds/maze_world.hpp"
-#include "krosc/time/time.hpp"
-#include "krosc/viz/viz_window.hpp"
+#include "srf/app.hpp"
+#include "srf/msgs.hpp"
+#include "srf/nodes/diff_drive_odometry.hpp"
+#include "srf/nodes/ekf.hpp"
+#include "srf/nodes/robot_state_publisher.hpp"
+#include "srf/qos.hpp"
+#include "srf/simulator/robots/turtlebot/turtlebot.hpp"
+#include "srf/simulator/simulator.hpp"
+#include "srf/simulator/simulator_window.hpp"
+#include "srf/simulator/worlds/maze_world.hpp"
+#include "srf/time/time.hpp"
+#include "srf/viz/viz_window.hpp"
 
 // 데모 앱 로컬 ROS 접착제 (코어/에셋 라이브러리에 넣지 않는다).
 #include "map_publisher.hpp"
 #include "robot_bridge.hpp"
 
-#ifndef KROSC_SIMULATOR_URDF
-#define KROSC_SIMULATOR_URDF "robots/turtlebot/turtlebot.urdf"
+#ifndef SRF_SIMULATOR_URDF
+#define SRF_SIMULATOR_URDF "robots/turtlebot/turtlebot.urdf"
 #endif
 
 namespace {
@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
     } else if (argument == "--server" && i + 1 < argc) {
       peer_port = std::stoi(argv[++i]);
     } else if (argument == "--help") {
-      std::cout << "usage: krosc_simulator [--screenshot PATH] [--screenshot-sim PATH]\n"
+      std::cout << "usage: srf_simulator [--screenshot PATH] [--screenshot-sim PATH]\n"
                    "                       [--duration SEC] [--headless] [--no-noise]\n"
                    "                       [--pucks N] [--seed N] [--zoom DIST] [--server PORT]\n";
       return 0;
@@ -99,53 +99,53 @@ int main(int argc, char** argv) {
     duration = (screenshot.empty() && screenshot_sim.empty() && !headless) ? -1.0 : 4.0;
   }
 
-  auto time_source = std::make_shared<krosc::SimulatedTimeSource>();
-  krosc::Context::Options options;
+  auto time_source = std::make_shared<srf::SimulatedTimeSource>();
+  srf::Context::Options options;
   options.time_source = time_source;
-  options.name = "krosc_simulator";
+  options.name = "srf_simulator";
   if (peer_port > 0) {
-    options.network.name = "krosc_simulator";
+    options.network.name = "srf_simulator";
     options.network.host = "0.0.0.0";
     options.network.port = static_cast<std::uint16_t>(peer_port);
   }
-  krosc::Krosc app(nullptr, options);
+  srf::App app(nullptr, options);
   if (const auto* peer = app.context().peer_network()) {
-    std::printf("[krosc] peer listen: 0.0.0.0:%d\n", static_cast<int>(peer->port()));
+    std::printf("[srf] peer listen: 0.0.0.0:%d\n", static_cast<int>(peer->port()));
   }
 
-  auto world = std::make_unique<krosc::simulator::MazeWorld>(pucks, seed);
-  auto robot_holder = std::make_unique<krosc::simulator::TurtleBot>(noisy, seed);
-  auto* robot = static_cast<krosc::simulator::TurtleBot*>(
+  auto world = std::make_unique<srf::simulator::MazeWorld>(pucks, seed);
+  auto robot_holder = std::make_unique<srf::simulator::TurtleBot>(noisy, seed);
+  auto* robot = static_cast<srf::simulator::TurtleBot*>(
       world->add(std::move(robot_holder)));
 
-  const std::string urdf = read_text(KROSC_SIMULATOR_URDF);
+  const std::string urdf = read_text(SRF_SIMULATOR_URDF);
   if (urdf.empty()) {
-    std::cerr << "URDF를 읽지 못했다: " << KROSC_SIMULATOR_URDF << "\n";
+    std::cerr << "URDF를 읽지 못했다: " << SRF_SIMULATOR_URDF << "\n";
     return 1;
   }
-  krosc::simulator::MapPublisher map_publisher(app.context(), world->walls());
-  krosc::simulator::RobotBridge bridge(app.context(), *robot);
-  krosc::nodes::RobotStatePublisher robot_state(
+  srf::simulator::MapPublisher map_publisher(app.context(), world->walls());
+  srf::simulator::RobotBridge bridge(app.context(), *robot);
+  srf::nodes::RobotStatePublisher robot_state(
       app.context(), "robot_state_publisher",
-      std::map<std::string, krosc::ParamValue>{{"robot_description", urdf}});
-  krosc::nodes::DiffDriveOdometry odometry(
+      std::map<std::string, srf::ParamValue>{{"robot_description", urdf}});
+  srf::nodes::DiffDriveOdometry odometry(
       app.context(), "diff_drive_odometry",
-      std::map<std::string, krosc::ParamValue>{
+      std::map<std::string, srf::ParamValue>{
           {"publish_tf", false},
-          {"wheel_radius", krosc::simulator::TurtleBot::kWheelRadius},
-          {"wheel_separation", krosc::simulator::TurtleBot::kWheelSeparation}});
-  krosc::nodes::Ekf ekf(
+          {"wheel_radius", srf::simulator::TurtleBot::kWheelRadius},
+          {"wheel_separation", srf::simulator::TurtleBot::kWheelSeparation}});
+  srf::nodes::Ekf ekf(
       app.context(), "ekf_filter_node",
-      std::map<std::string, krosc::ParamValue>{
+      std::map<std::string, srf::ParamValue>{
           {"odom0", std::string("odom")},
           {"odom0_config", ekf_config({6, 11})},
           {"imu0", std::string("imu")},
           {"imu0_config", ekf_config({11})},
           {"publish_tf", true}});
 
-  krosc::simulator::Simulator simulator(app.context(), *world, *robot);
-  krosc::simulator::SimulatorWindow sim_window(world->walls(), simulator.snapshots(), bridge);
-  krosc::viz::VizWindow window(app.context());
+  srf::simulator::Simulator simulator(app.context(), *world, *robot);
+  srf::simulator::SimulatorWindow sim_window(world->walls(), simulator.snapshots(), bridge);
+  srf::viz::VizWindow window(app.context());
   window.set_fixed_frame("map");
   if (zoom > 0.0) {
     window.scene().set_camera_distance(zoom);
@@ -163,8 +163,8 @@ int main(int argc, char** argv) {
 
   const auto send_twist = [&bridge](double linear, double angular) {
     bridge.publish("cmd_vel",
-                   krosc::msgs::Twist{{linear, 0.0, 0.0}, {0.0, 0.0, angular}},
-                   krosc::QOS_COMMAND);
+                   srf::msgs::Twist{{linear, 0.0, 0.0}, {0.0, 0.0, angular}},
+                   srf::QOS_COMMAND);
   };
   if (screenshot.empty() && duration <= 0.0) {
     send_twist(0.0, 0.0);

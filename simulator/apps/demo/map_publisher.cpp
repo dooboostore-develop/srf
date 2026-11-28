@@ -6,23 +6,23 @@
 #include <limits>
 #include <utility>
 
-#include "krosc/msgs.hpp"
-#include "krosc/qos.hpp"
+#include "srf/msgs.hpp"
+#include "srf/qos.hpp"
 
-namespace krosc::simulator {
+namespace srf::simulator {
 
 namespace {
 constexpr double kResolution = 0.05;
 constexpr double kMargin = 0.25;
 }
 
-MapPublisher::MapPublisher(krosc::Context& context, const std::vector<krosc::simulator::Wall>& walls, std::string name)
+MapPublisher::MapPublisher(srf::Context& context, const std::vector<srf::simulator::Wall>& walls, std::string name)
     : Node(context, std::move(name)), static_tf_(*this) {
   publish_map(walls);
   // 데모는 미리 아는 지도 + map→odom 정적 TF를 쓰므로 localization 상태로 알린다.
   // (Viz/웹은 slam_status가 idle이면 래치된 옛 지도를 숨긴다.)
-  publish("slam_status", krosc::msgs::String{"localization"}, krosc::QOS_LATCHED);
-  krosc::msgs::TransformStamped map_to_odom;
+  publish("slam_status", srf::msgs::String{"localization"}, srf::QOS_LATCHED);
+  srf::msgs::TransformStamped map_to_odom;
   map_to_odom.header.stamp = now();
   map_to_odom.header.frame_id = "map";
   map_to_odom.child_frame_id = "odom";
@@ -30,7 +30,7 @@ MapPublisher::MapPublisher(krosc::Context& context, const std::vector<krosc::sim
   static_tf_.send_transform(map_to_odom);
 }
 
-void MapPublisher::publish_map(const std::vector<krosc::simulator::Wall>& walls) {
+void MapPublisher::publish_map(const std::vector<srf::simulator::Wall>& walls) {
   if (walls.empty()) {
     return;
   }
@@ -51,7 +51,7 @@ void MapPublisher::publish_map(const std::vector<krosc::simulator::Wall>& walls)
 
   const int width = static_cast<int>(std::ceil((max_x - min_x) / kResolution));
   const int height = static_cast<int>(std::ceil((max_y - min_y) / kResolution));
-  krosc::msgs::OccupancyGrid grid;
+  srf::msgs::OccupancyGrid grid;
   grid.header.stamp = now();
   grid.header.frame_id = "map";
   grid.info.map_load_time = now();
@@ -90,9 +90,9 @@ void MapPublisher::publish_map(const std::vector<krosc::simulator::Wall>& walls)
                           : static_cast<std::int8_t>(-1));
     }
   }
-  publish("map", std::move(grid), krosc::QOS_LATCHED);
+  publish("map", std::move(grid), srf::QOS_LATCHED);
   logger().info("지도: %dx%d (%.1f x %.1f m, resolution %.2f)", width, height, width * kResolution,
                 height * kResolution, kResolution);
 }
 
-}  // namespace krosc::simulator
+}  // namespace srf::simulator

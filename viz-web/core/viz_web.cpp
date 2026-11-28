@@ -1,4 +1,4 @@
-#include "krosc/viz_web/viz_web.hpp"
+#include "srf/viz_web/viz_web.hpp"
 
 #include <algorithm>
 #include <csignal>
@@ -9,10 +9,10 @@
 #include <thread>
 #include <utility>
 
-#include "krosc/net/net_protocol.hpp"
-#include "krosc/viz_web/http_server.hpp"
+#include "srf/net/net_protocol.hpp"
+#include "srf/viz_web/http_server.hpp"
 
-namespace krosc::viz_web {
+namespace srf::viz_web {
 
 namespace {
 
@@ -304,7 +304,7 @@ Json VizWeb::topic_list_json() const {
 int VizWeb::run() {
   std::string error;
   if (!initialize(error)) {
-    std::fprintf(stderr, "krosc_viz_web: %s\n", error.c_str());
+    std::fprintf(stderr, "srf_viz_web: %s\n", error.c_str());
     return 1;
   }
 
@@ -346,4 +346,4 @@ std::uint16_t VizWeb::port() const { return server_ ? server_->port() : 0; }
 
 bool VizWeb::connected() const { return link_ && link_->connected(); }
 
-}  // namespace krosc::viz_web
+}  // namespace srf::viz_web
