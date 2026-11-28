@@ -54,6 +54,7 @@ python3 benchmarks/compare.py new.json old.json --labels "변경 후,변경 전"
 | 시나리오 | 내용 | SRF 구성 | ROS 2 구성 |
 |---|---|---|---|
 | `intra.publish_deliver` | 작은 메시지(Twist) 발행 → 같은 프로세스 구독자 전달까지, 메시지당 시간 | inline 실행기, `Publisher` 손잡이 | intra-process, SingleThreadedExecutor (깊이 1000 안에서 묶어 발행 후 spin) |
+| `intra.publish_deliver_recording` | 위와 같고 bag Recorder를 켠 상태 (녹화 비용, 버린 수) | inline + Recorder | — |
 | `intra.throughput_pool4` | 워커 4개로 전부 전달되는 처리량 | 워커 풀 4 | MultiThreadedExecutor(4), Reentrant 그룹 |
 | `intra.rtt_pool4` | 두 노드 ping-pong 왕복 지연 | 워커 풀 4 (노드마다 직렬 줄) | MultiThreadedExecutor(4), intra-process |
 | `intra.fanout_1MiB_x10` | 1 MiB 이미지를 구독자 10개에게. 발행마다 새 메시지, **만드는 시간은 빼고** 전달만 | inline | intra-process, `ConstSharedPtr` 콜백 |

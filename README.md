@@ -122,6 +122,26 @@ srf::TransformListener listener(buffer, *this);
 const auto map_to_scan = buffer.lookup_transform("map", "base_scan");
 ```
 
+## 로그 · 녹화 · 실시간 보기
+
+```cpp
+logger().info("goal reached x=%.2f", x);
+logger().warn_throttle(1.0, "battery low: %.1fV", v);   // 같은 자리에서 1초에 한 번만
+logger().info_once("controller ready");                 // 처음 한 번만
+```
+
+로그는 콘솔(별도 스레드가 출력해 제어 루프를 막지 않음)과 `rosout` 토픽으로 함께 나가고, 파일:줄이 같이 기록됩니다. 토픽이므로 녹화되고 원격에서도 보입니다.
+
+```bash
+srf topic echo rosout --robot 192.168.0.10:9000          # 실시간 로그
+srf topic hz scan     --robot 192.168.0.10:9000          # 주기
+srf bag record -a -o run1.mcap --robot 192.168.0.10:9000 # 녹화 (MCAP)
+srf bag info run1.mcap                                   # 분석
+srf bag play run1.mcap --robot 127.0.0.1:9000            # 재생
+```
+
+자세한 것은 [`bag/README.md`](bag/README.md).
+
 ## 실행 모델
 
 ```
@@ -188,17 +208,22 @@ srf::App app(create_nodes, network);
 | `simulator/` | 시뮬레이터 코어(월드, 로봇, 러너, 불변 스냅샷)와 Qt 진실 화면, 데모 앱 |
 | `viz/` | Qt 뷰어: TF, URDF 메시, 지도/costmap, 스캔, 경로, 로그, 플러그인 패널, 원격 모드 |
 | `viz-web/` | 브라우저 뷰어: HTTP + WebSocket 게이트웨이(Qt 없음), JS 플러그인 패널, JSON RPC |
-| `bridges/ros2/` | ROS 2 브리지 (선택, ROS 환경에서만 빌드): 앱 안에서 `srf::Bridge`로, 또는 독립 프로세스로 SRF ↔ ROS 2 토픽을 잇는다 |
+| `bag/` | 녹화·재생 (`srf::bag::Recorder`/`Player`, MCAP 파일) |
+| `tools/srf/` | `srf` 명령: `srf bag record/play/info`, `srf topic list/hz/echo` |
+| `bridges/ros2/` | ROS 2 브리지 (선택, ROS 환경에서만 빌드): 앱 안에서 `srf::Extension`로, 또는 독립 프로세스로 SRF ↔ ROS 2 토픽을 잇는다 |
 
-### 다른 시스템과 잇기 (Bridge)
+### 확장 (Extension) — 브리지, 녹화
 
-`srf::App`에 브리지를 넘기면 노드보다 먼저 시작하고, 종료할 때 먼저 멈춥니다. 엔진은 `srf::Bridge` 인터페이스만 알고, 외부 라이브러리는 브리지 구현에만 들어갑니다.
+`srf::App`에 확장 목록을 넘기면 노드보다 먼저 `start`, 노드를 만든 뒤 `ready`, 종료할 때 노드보다 먼저 `shutdown`합니다. 엔진은 `srf::Extension` 인터페이스만 알고, 외부 라이브러리는 구현에만 들어갑니다.
 
 ```cpp
-srf::App app(create_nodes, options, srf::bridges(std::make_unique<srf::ros2::Ros2Bridge>()));
+srf::App app(create_nodes, options,
+             srf::extensions(std::make_unique<srf::ros2::Ros2Bridge>(),      // ROS 2와 잇기
+                             std::make_unique<srf::bag::Recorder>(bag)));    // 녹화
 ```
 
-ROS 2 브리지는 [`bridges/ros2/`](bridges/ros2/README.md)에 있습니다.
+- ROS 2 브리지: [`bridges/ros2/`](bridges/ros2/README.md)
+- 녹화·재생(bag): [`bag/`](bag/README.md)
 
 ### 확장하기
 
@@ -247,6 +272,6 @@ SRF_STRESS=1 SRF_TEST_FILTER=concurrency ./build/engine/srf_core_tests   # 동�
 ## 다음
 
 - [ ] 진단 집계(Diagnostic updater/aggregator)
-- [ ] 기록·재생 (bag)
+- [ ] bag 내보내기(CSV/JSON/Foxglove)·보고서·파일 나누기
 - [ ] 네트워크: 인증/암호화, 다중 클라이언트 심화
 - [ ] 뷰어: 목표 자세 지정, 초기 위치 추정, 지도 편집

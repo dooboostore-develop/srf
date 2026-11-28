@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "srf/bridge.hpp"
+#include "srf/extension.hpp"
 #include "srf/qos.hpp"
 
 // 이 헤더는 rclcpp를 포함하지 않는다. ROS 2 라이브러리는 srf::ros2_bridge를 링크할 때만 붙는다.
@@ -38,10 +38,10 @@ struct Ros2BridgeOptions {
 };
 
 // SRF ↔ ROS 2 토픽 브리지.
-//   - SRF 앱 안에서: srf::App app(create, options, srf::bridges(std::make_unique<Ros2Bridge>()));
+//   - SRF 앱 안에서: srf::App app(create, options, srf::extensions(std::make_unique<Ros2Bridge>()));
 //   - 독립 프로세스: srf_ros2_bridge_node --robot <host>:<port>
 // rclcpp가 아직 초기화되지 않았으면 직접 초기화하고(시그널 핸들러는 설치하지 않는다), 끝낼 때 정리한다.
-class Ros2Bridge final : public srf::Bridge {
+class Ros2Bridge final : public srf::Extension {
  public:
   explicit Ros2Bridge(Ros2BridgeOptions options = {});
   ~Ros2Bridge() override;

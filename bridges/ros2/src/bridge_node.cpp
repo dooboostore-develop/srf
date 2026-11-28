@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
   options.network.name = bridge_options.node_name;
   options.network.servers = {robot};
   srf::App app(nullptr, std::move(options),
-               srf::bridges(std::make_unique<srf::ros2::Ros2Bridge>(bridge_options)));
+               srf::extensions(std::make_unique<srf::ros2::Ros2Bridge>(bridge_options)));
   std::printf("[srf_ros2_bridge] robot=%s namespace='%s'\n", robot.c_str(), bridge_options.ros_namespace.c_str());
   while (running) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));

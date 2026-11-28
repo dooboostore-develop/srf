@@ -3,14 +3,14 @@
 SRF 토픽과 ROS 2 토픽을 잇는 브리지입니다. SRF 엔진은 ROS를 모릅니다. ROS 2 라이브러리는 이 패키지를 링크한 프로그램에만 들어갑니다.
 
 ```
- SRF 앱 ── srf::Bridge ── Ros2Bridge ── rclcpp ── ROS 2 노드 (rviz2, nav2, ...)
+ SRF 앱 ── srf::Extension ── Ros2Bridge ── rclcpp ── ROS 2 노드 (rviz2, nav2, ...)
 ```
 
 두 가지로 씁니다.
 
 | 방식 | 언제 | 비용 |
 |---|---|---|
-| **앱 안에서** `srf::App(..., srf::bridges(std::make_unique<Ros2Bridge>()))` | 한 프로세스로 충분할 때 | 직렬화·TCP 없음, 메시지 변환 복사 1번 |
+| **앱 안에서** `srf::App(..., srf::extensions(std::make_unique<Ros2Bridge>()))` | 한 프로세스로 충분할 때 | 직렬화·TCP 없음, 메시지 변환 복사 1번 |
 | **독립 프로세스** `srf_ros2_bridge_node --robot HOST:PORT` | 로봇은 ROS 없이 두고 PC에서만 잇고 싶을 때 | PeerNetwork 한 번 더 거침 (loopback ~0.1 ms) |
 
 ## 빌드
@@ -35,7 +35,7 @@ colcon 워크스페이스에 넣어도 됩니다 (`package.xml`이 있습니다)
 srf::ros2::Ros2BridgeOptions bridge;
 bridge.ros_namespace = "/pak";          // ROS 쪽 이름: /pak/scan, /pak/odom ...
 
-srf::App app(create_nodes, options, srf::bridges(std::make_unique<srf::ros2::Ros2Bridge>(bridge)));
+srf::App app(create_nodes, options, srf::extensions(std::make_unique<srf::ros2::Ros2Bridge>(bridge)));
 ```
 
 - 브리지는 노드보다 먼저 시작하므로, 노드가 생성 중에 내는 latched 토픽(`map`, `tf_static`)도 ROS로 갑니다.

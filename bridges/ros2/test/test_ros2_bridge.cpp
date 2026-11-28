@@ -72,7 +72,7 @@ srf::App make_app() {
         nodes.push_back(std::make_unique<MapNode>(context));
         return nodes;
       },
-      {}, srf::bridges(std::make_unique<srf::ros2::Ros2Bridge>()));
+      {}, srf::extensions(std::make_unique<srf::ros2::Ros2Bridge>()));
 }
 
 }  // namespace
