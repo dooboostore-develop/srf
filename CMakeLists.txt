@@ -24,10 +24,7 @@ include(CTest)
 
 add_subdirectory(engine)
 if(SRF_BUILD_BAG)
-  add_subdirectory(bag)
-  if(SRF_BUILD_TOOLS)
-    add_subdirectory(tools/srf)
-  endif()
+  add_subdirectory(tools/srf)  # srf::bag 라이브러리 + (SRF_BUILD_TOOLS면) srf 명령
 endif()
 if(SRF_BUILD_VIZ)
   add_subdirectory(viz)

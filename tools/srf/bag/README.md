@@ -10,6 +10,29 @@ srf bag play run1.mcap --robot 127.0.0.1:9000 --rate 2      # 재생
 
 로봇 코드는 바꿀 필요가 없습니다. 로봇 앱이 PeerNetwork로 대기(`--port 9000`)만 하면 됩니다.
 
+## `srf` 명령 설치
+
+`srf`는 실행 파일 하나이고 `bag`, `topic`은 그 하위 명령입니다 (`ros2 bag`, `ros2 topic`과 같은 모양). srf를 빌드하면 함께 나옵니다.
+
+```bash
+cmake -S srf -B srf/build -DCMAKE_BUILD_TYPE=Release
+cmake --build srf/build --target srf_cli -j          # → srf/build/tools/srf/srf
+cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf (PATH에 ~/.local/bin이 있으면 그냥 `srf`)
+```
+
+- PATH에 넣지 않았다면 전체 경로로 부릅니다: `./srf/build/tools/srf/srf bag info run1.mcap`
+- srf-default-ws에서는 `./build.sh tools`가 빌드하고 경로를 알려 줍니다.
+- 끄기: `-DSRF_BUILD_TOOLS=OFF` (명령만 빼고 라이브러리 `srf::bag`은 남음), `-DSRF_BUILD_BAG=OFF` (둘 다).
+
+## 폴더
+
+```
+tools/srf/bag/
+├── include/srf/bag/  src/   라이브러리 srf::bag — MCAP, Recorder, Player (앱이 링크해 프로세스 안에서 녹화·재생)
+├── record.cpp play.cpp info.cpp export.cpp report.cpp summary.*   `srf bag` 하위 명령
+└── tests/
+```
+
 ## 명령
 
 | 명령 | 하는 일 |
@@ -19,7 +42,14 @@ srf bag play run1.mcap --robot 127.0.0.1:9000 --rate 2      # 재생
 | `--duration SEC` | 정해진 시간만 녹화 |
 | `srf bag play FILE` | 원래 시각 간격과 원래 QoS로 재생 (latched `map`·`tf_static`은 나중에 붙은 쪽도 받는다) |
 | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | 배속, 반복, 토픽 고르기, 앞부분 건너뛰기 |
-| `srf bag info FILE` | 토픽·타입·개수·Hz·크기·끊긴 구간(중앙값의 3배 넘는 간격)·로그 수준별 개수 |
+| `--compress` | zstd 청크로 압축 (이 빌드에 libzstd가 있을 때) |
+| `--max-size 500M`, `--max-duration 10m` | 파일 나누기: `run1_0.mcap`, `run1_1.mcap` … 새 파일 맨 앞에 최근 latched 메시지(`map`, `tf_static`)를 다시 써서 파일 하나만 재생해도 된다 |
+| `srf bag play run1_*.mcap` | 나눠 녹화한 파일들을 한 시간축으로 이어서 재생 |
+| `srf bag info FILE...` | 토픽·타입·개수·Hz·크기·끊긴 구간(중앙값의 3배 넘는 간격)·로그 수준별 개수 (나눈 파일은 latched가 파일마다 한 번씩 더 센다) |
+| `srf bag export FILE... --format jsonl -o out.jsonl` | 한 줄에 메시지 하나 (JSON) |
+| `srf bag export FILE... --format csv -o out/` | 토픽마다 CSV (중첩 필드 `a.b`, 짧은 숫자 배열 `a[0]`, 긴 배열은 `a.len`) |
+| `srf bag export FILE... --format foxglove -o fg.mcap` | JSON 메시지로 된 MCAP — Foxglove에서 그래프 |
+| `srf bag report FILE... -o report.html` | 요약 보고서 한 장: 토픽 표·초당 메시지 그래프·끊김·경고/오류 로그·odom 궤적 |
 
 공통 옵션 `--robot HOST:PORT` (기본: 환경 변수 `SRF_ROBOT`, 없으면 `127.0.0.1:9000`).
 
@@ -35,7 +65,7 @@ srf topic echo rosout     # 실시간 로그 (파일:줄까지)
 
 | | 원격 (`srf bag record --robot`) | 로봇 프로세스 안 (`Recorder`) |
 |---|---|---|
-| 코드 수정 | 없음 | 한 줄 (또는 앱 옵션 `--record PATH`) |
+| 코드 수정 | 없음 | 한 줄 (또는 srf-default-ws의 `srf_default_ws_real --record PATH`) |
 | 데이터 경로 | 로봇 → PeerNetwork(TCP) → PC에서 파일로 | 발행 → 탭 → 기록 스레드 → 로봇 디스크 |
 | 로봇 부담 | 구독한 토픽의 네트워크 전송 | 메시지당 포인터 하나를 큐에 넣기 (~150 ns, 아래) |
 | WiFi가 끊기면 | 그동안은 못 담는다 | 빠짐없이 담는다 |
@@ -81,10 +111,29 @@ p->wait_finished();
 
 ## 파일 형식
 
-- MCAP (청크·압축 없음). 레코드: Header, Schema, Channel, Message, DataEnd, Statistics(요약), Footer.
+- MCAP. 레코드: Header, Schema, Channel, Message, Chunk(zstd, `--compress`일 때), DataEnd, Statistics(요약), Footer.
 - 메시지 본문은 SRF 바이너리(`topic_codec`, 네트워크로 보내는 것과 같은 바이트)이고 `message_encoding = "srf"`, 스키마 이름은 SRF 타입 이름(`sensor_msgs/LaserScan` 등)입니다.
 - 채널 메타데이터에 `srf.kind`, `srf.qos.depth`, `srf.qos.durability`를 남겨 재생할 때 원래 QoS로 발행합니다.
-- 공식 MCAP 리더(Python `mcap`)로 요약·채널·메시지를 모두 읽을 수 있는 것을 확인했습니다. 녹화 중 꺼져 요약이 없는 파일도 읽은 데까지는 읽습니다.
+- 공식 MCAP 리더(Python `mcap`)로 압축 없는 파일, zstd 압축 파일, Foxglove용 export 파일의 요약·채널·메시지를 모두 읽을 수 있는 것을 확인했습니다. 녹화 중 꺼져 요약이 없는 파일도 읽은 데까지는 읽습니다.
+
+## 내 메시지 타입도 녹화하기
+
+녹화·재생·네트워크는 토픽 코덱 표에 있는 타입만 다룹니다 (내장: 센서·TF·odom·지도·경로·로그·파라미터 이벤트 등). 내 타입은 한 번 등록하면 됩니다:
+
+```cpp
+struct BatteryState { double voltage = 0; double percent = 0; };
+SRF_MESSAGE_NAME(BatteryState, "my_robot/BatteryState")   // 전역 범위
+
+srf::net::register_topic_type<BatteryState>(
+    64,  // 전송 ID: 64~255 중 하나 (피어끼리 같아야 한다, 1~63은 SRF 예약)
+    [](srf::net::RpcWriter& w, const BatteryState& m) { w.f64(m.voltage); w.f64(m.percent); },
+    [](srf::net::RpcReader& r, BatteryState& m) { m.voltage = r.f64(); m.percent = r.f64(); return true; },
+    [](std::string& json, const BatteryState& m) {   // 선택: srf bag export용
+      json += "{\"voltage\":" + std::to_string(m.voltage) + ",\"percent\":" + std::to_string(m.percent) + "}";
+    });
+```
+
+등록하지 않은 타입은 녹화되지 않고, 닫을 때 `unsupported` 개수로 알립니다.
 
 ## 비용
 
@@ -92,6 +141,5 @@ p->wait_finished();
 
 ## 아직 없는 것
 
-- 내보내기(`export --csv/--json/--foxglove`)와 요약 보고서
-- 파일 나누기(`--max-size`, `--max-duration`으로 여러 파일), 압축
-- 코드가 없는 사용자 메시지 타입 녹화 (코덱 등록 API가 필요)
+- 액션 이벤트 녹화 (액션마다 코덱이 달라 지금은 `unsupported`로 센다)
+- 색인(Chunk Index/Message Index) — 큰 파일에서 특정 시점으로 바로 가는 재생

@@ -15,6 +15,7 @@ namespace srf::bag {
 
 struct PlayerOptions {
   std::string path;
+  std::vector<std::string> paths;            // 여러 파일(나눠 녹화한 run1_0.mcap, run1_1.mcap ...)을 한 시간축으로. 있으면 path 대신
   std::vector<std::string> topics;           // 비우면 전부
   std::map<std::string, std::string> remap;  // 파일의 토픽 이름 → 발행할 이름
   double rate = 1.0;                         // 2.0 = 2배속

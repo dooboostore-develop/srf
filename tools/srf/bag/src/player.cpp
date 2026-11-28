@@ -10,6 +10,7 @@
 
 #include "srf/bag/mcap.hpp"
 #include "srf/context.hpp"
+#include "srf/log/log.hpp"
 #include "srf/net/topic_codec.hpp"
 #include "srf/time/time.hpp"
 
@@ -36,8 +37,13 @@ Player::~Player() { shutdown(); }
 
 void Player::start(Context& context) {
   context_ = &context;
-  Reader probe(options_.path);  // 파일이 없거나 MCAP이 아니면 여기서 바로 실패한다
-  (void)probe;
+  if (options_.paths.empty()) {
+    options_.paths.push_back(options_.path);
+  }
+  for (const auto& path : options_.paths) {
+    Reader probe(path);  // 파일이 없거나 MCAP이 아니면 여기서 바로 실패한다
+    (void)probe;
+  }
 }
 
 void Player::ready() {
@@ -49,17 +55,21 @@ void Player::run() {
   const std::set<std::string> filter(options_.topics.begin(), options_.topics.end());
   auto* clock = options_.drive_clock ? dynamic_cast<SimulatedTimeSource*>(&context_->time_source()) : nullptr;
   if (options_.drive_clock && clock == nullptr) {
-    std::fprintf(stderr, "[srf.bag] drive_clock: Context가 SimulatedTimeSource가 아니라 시계를 맞추지 않는다\n");
+    system_log(LogLevel::Warn, "srf.bag", "drive_clock: Context가 SimulatedTimeSource가 아니라 시계를 맞추지 않는다");
   }
   while (options_.start_when && !options_.start_when() && !stopping_.load()) {
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
   try {
-    Reader reader(options_.path);
     do {
-      Message message;
-      std::optional<std::uint64_t> first;
+      std::optional<std::uint64_t> first;  // 파일을 넘어가도 시간축은 하나다
       const auto wall_start = Clock::now();
+      for (const auto& path : options_.paths) {
+      if (stopping_.load()) {
+        break;
+      }
+      Reader reader(path);
+      Message message;
       while (!stopping_.load() && reader.next(message)) {
         const Channel& channel = *message.channel;
         if (!filter.empty() && filter.count(channel.topic) == 0) {
@@ -97,17 +107,16 @@ void Player::run() {
         codec->publish(context_->topics(), topic, std::move(decoded), qos_from(channel.metadata));
         played_.fetch_add(1, std::memory_order_relaxed);
       }
-      reader.rewind();
+      }
     } while (options_.loop && !stopping_.load());
   } catch (const std::exception& error) {
-    std::fprintf(stderr, "[srf.bag] play failed: %s\n", error.what());
+    system_log(LogLevel::Error, "srf.bag", "play failed: %s", error.what());
   }
   finished_.store(!stopping_.load());
   cv_.notify_all();
   if (!options_.quiet && finished_.load()) {
-    std::printf("[srf.bag] played %s: %llu messages\n", options_.path.c_str(),
-                static_cast<unsigned long long>(played_.load()));
-    std::fflush(stdout);
+    system_log(LogLevel::Info, "srf.bag", "played %zu file(s): %llu messages", options_.paths.size(),
+               static_cast<unsigned long long>(played_.load()));
   }
 }
 

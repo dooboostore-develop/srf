@@ -67,6 +67,7 @@ SRF_TEST(bag_record_then_play_in_process) {
   {
     srf::bag::RecorderOptions options;
     options.path = path;
+    options.topics = {"scan", "map"};  // parameter_events 등은 빼고 센다
     options.quiet = true;
     auto recorder = std::make_unique<srf::bag::Recorder>(options);
     auto* recorder_ptr = recorder.get();
@@ -182,4 +183,68 @@ SRF_TEST(bag_reader_survives_truncated_file) {
   }
   CHECK(count >= 3);
   std::filesystem::remove(path);
+}
+
+SRF_TEST(bag_split_files_repeat_latched_and_compress) {
+  const std::string base = temp_path("split.mcap");
+  srf::bag::RecorderOptions options;
+  options.path = base;
+  options.max_duration = 1.0;  // 기록 시각 1초마다 새 파일
+  options.compress = srf::bag::zstd_available();
+  options.quiet = true;
+  auto clock = std::make_shared<srf::SimulatedTimeSource>(0.0);
+  srf::Context::Options context_options;
+  context_options.time_source = clock;
+  std::vector<std::string> files;
+  {
+    auto recorder = std::make_unique<srf::bag::Recorder>(options);
+    auto* recorder_ptr = recorder.get();
+    srf::App app(nullptr, context_options, srf::extensions(std::move(recorder)));
+    srf::msgs::OccupancyGrid map;
+    map.info.width = 1;
+    map.info.height = 1;
+    map.data = {100};
+    app.context().topics().publish("map", map, srf::QOS_LATCHED);
+    for (int i = 0; i < 30; ++i) {  // 0.0 ~ 2.9초
+      clock->set(0.1 * i);
+      app.context().topics().publish("scan", srf::msgs::LaserScan{});
+    }
+    app.shutdown();
+    files = recorder_ptr->files();
+  }
+  CHECK_EQ(3u, files.size());  // run_0, run_1, run_2
+  CHECK(files[1].find("split_1.mcap") != std::string::npos);
+  // 나중 파일에도 map(latched)이 맨 앞에 다시 들어 있다.
+  for (const auto& file : files) {
+    srf::bag::Reader reader(file);
+    srf::bag::Message message;
+    CHECK(reader.next(message));
+    CHECK_EQ(std::string("map"), message.channel->topic);
+    CHECK(!reader.skipped_chunks());
+  }
+  // 여러 파일을 한 시간축으로 재생한다.
+  int scans = 0;
+  int maps = 0;
+  srf::bag::PlayerOptions play;
+  play.paths = files;
+  play.as_fast_as_possible = true;
+  play.quiet = true;
+  auto player = std::make_unique<srf::bag::Player>(play);
+  auto* player_ptr = player.get();
+  srf::App app(
+      [&](srf::Context& context) {
+        std::vector<std::unique_ptr<srf::Node>> nodes;
+        auto node = std::make_unique<srf::Node>(context, "split_listener");
+        node->subscribe<srf::msgs::LaserScan>("scan", [&](const srf::msgs::LaserScan&) { ++scans; }, srf::QOS_KEEP_ALL);
+        node->subscribe<srf::msgs::OccupancyGrid>("map", [&](const srf::msgs::OccupancyGrid&) { ++maps; }, srf::QOS_KEEP_ALL);
+        nodes.push_back(std::move(node));
+        return nodes;
+      },
+      {}, srf::extensions(std::move(player)));
+  CHECK(player_ptr->wait_finished(5.0));
+  CHECK_EQ(30, scans);
+  CHECK_EQ(3, maps);  // 파일마다 하나씩
+  for (const auto& file : files) {
+    std::filesystem::remove(file);
+  }
 }

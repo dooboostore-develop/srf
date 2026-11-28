@@ -49,6 +49,7 @@ ctest --test-dir build --output-on-failure
 
 - 왼쪽 창은 시뮬레이션 내부의 **진실**, 오른쪽 창은 로봇이 토픽으로 내보낸 **추정**입니다. 둘의 차이로 오도메트리·필터가 얼마나 벗어나는지 바로 보입니다.
 - Qt가 없으면 코어·시뮬레이터 물리·웹 뷰어·테스트만 빌드됩니다.
+- 명령줄 도구 `srf`(`srf bag`, `srf topic`)도 같이 빌드됩니다: `./build/tools/srf/srf`. PATH에 넣으려면 `cmake --install build --prefix ~/.local` → `~/.local/bin/srf`.
 
 | 입력 | 동작 |
 |---|---|
@@ -130,7 +131,7 @@ logger().warn_throttle(1.0, "battery low: %.1fV", v);   // 같은 자리에서 1
 logger().info_once("controller ready");                 // 처음 한 번만
 ```
 
-로그는 콘솔(별도 스레드가 출력해 제어 루프를 막지 않음)과 `rosout` 토픽으로 함께 나가고, 파일:줄이 같이 기록됩니다. 토픽이므로 녹화되고 원격에서도 보입니다.
+로그는 콘솔(별도 스레드가 출력해 제어 루프를 막지 않음)과 `rosout` 토픽으로 함께 나가고, 파일:줄이 같이 기록됩니다. 토픽이므로 녹화되고 원격에서도 보입니다. 노드 밖(실행기·타이머·네트워크·TF)의 메시지는 `srf::system_log(level, "srf.net", ...)`로 같은 형식을 씁니다.
 
 ```bash
 srf topic echo rosout --robot 192.168.0.10:9000          # 실시간 로그
@@ -138,9 +139,11 @@ srf topic hz scan     --robot 192.168.0.10:9000          # 주기
 srf bag record -a -o run1.mcap --robot 192.168.0.10:9000 # 녹화 (MCAP)
 srf bag info run1.mcap                                   # 분석
 srf bag play run1.mcap --robot 127.0.0.1:9000            # 재생
+srf bag export run1.mcap --format csv -o out/            # 내보내기 (jsonl / csv / foxglove)
+srf bag report run1.mcap -o report.html                  # 요약 보고서
 ```
 
-자세한 것은 [`bag/README.md`](bag/README.md).
+자세한 것은 [`tools/srf/bag/README.md`](tools/srf/bag/README.md).
 
 ## 실행 모델
 
@@ -194,7 +197,7 @@ srf::App app(create_nodes, network);
 - **보내기 큐는 토픽마다 발행자 깊이만큼만** 둡니다. 명령은 최신 하나만 나가고, 여러 발행자가 쓰는 `tf`는 서로 덮어쓰지 않습니다.
 - latch 토픽은 깊이만큼 기억했다가 **나중에 붙은 피어에게 다시 보냅니다** (여러 발행자의 고정 변환 전부).
 - 서비스는 로컬에 없으면 원격 피어로 넘기고 `request_id`로 응답을 맞춥니다 (기본 5초 timeout). 액션과 파라미터 서비스도 같은 연결을 씁니다.
-- 새 메시지 타입을 네트워크·웹으로 보내려면 `engine/core/net/topic_codec.cpp` 표에 **한 줄**을 추가합니다.
+- 내 메시지 타입을 네트워크로 보내고 녹화하려면 `srf::net::register_topic_type<T>(kind, encode, decode)`로 한 번 등록합니다 ([예](tools/srf/bag/README.md#내-메시지-타입도-녹화하기)).
 
 ## 들어 있는 것
 
@@ -208,8 +211,7 @@ srf::App app(create_nodes, network);
 | `simulator/` | 시뮬레이터 코어(월드, 로봇, 러너, 불변 스냅샷)와 Qt 진실 화면, 데모 앱 |
 | `viz/` | Qt 뷰어: TF, URDF 메시, 지도/costmap, 스캔, 경로, 로그, 플러그인 패널, 원격 모드 |
 | `viz-web/` | 브라우저 뷰어: HTTP + WebSocket 게이트웨이(Qt 없음), JS 플러그인 패널, JSON RPC |
-| `bag/` | 녹화·재생 (`srf::bag::Recorder`/`Player`, MCAP 파일) |
-| `tools/srf/` | `srf` 명령: `srf bag record/play/info`, `srf topic list/hz/echo` |
+| `tools/srf/` | `srf` 명령(`srf bag`, `srf topic`)과 녹화·재생 라이브러리 `srf::bag`(`tools/srf/bag/`: MCAP, Recorder, Player) |
 | `bridges/ros2/` | ROS 2 브리지 (선택, ROS 환경에서만 빌드): 앱 안에서 `srf::Extension`로, 또는 독립 프로세스로 SRF ↔ ROS 2 토픽을 잇는다 |
 
 ### 확장 (Extension) — 브리지, 녹화
@@ -223,7 +225,7 @@ srf::App app(create_nodes, options,
 ```
 
 - ROS 2 브리지: [`bridges/ros2/`](bridges/ros2/README.md)
-- 녹화·재생(bag): [`bag/`](bag/README.md)
+- 녹화·재생(bag): [`tools/srf/bag/`](tools/srf/bag/README.md)
 
 ### 확장하기
 
@@ -272,6 +274,5 @@ SRF_STRESS=1 SRF_TEST_FILTER=concurrency ./build/engine/srf_core_tests   # 동�
 ## 다음
 
 - [ ] 진단 집계(Diagnostic updater/aggregator)
-- [ ] bag 내보내기(CSV/JSON/Foxglove)·보고서·파일 나누기
 - [ ] 네트워크: 인증/암호화, 다중 클라이언트 심화
 - [ ] 뷰어: 목표 자세 지정, 초기 위치 추정, 지도 편집
