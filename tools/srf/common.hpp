@@ -12,6 +12,7 @@
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -36,9 +37,10 @@ struct Args {
 };
 
 Args parse(int argc, char** argv, int from);
-std::string robot_address(const Args& args);  // --robot, 없으면 SRF_ROBOT, 없으면 127.0.0.1:9000
+std::string robot_address(const Args& args);  // --robot (auto = 자동 발견), 없으면 SRF_ROBOT, 없으면 127.0.0.1:9000
 std::vector<std::string> split_commas(const std::string& text);
-srf::Context::Options peer_options(const std::string& robot, const std::string& name);
+// 로봇에 붙는 Context 설정. --token(없으면 SRF_TOKEN)이 있으면 토큰 인증을 건다.
+srf::Context::Options peer_options(const Args& args, const std::string& name);
 bool wait_connected(srf::Context& context, const std::string& robot, double seconds = 5.0);
 std::map<std::string, std::string> remote_topics(srf::Context& context);  // 토픽 → 타입 (최신으로 다시 요청)
 const srf::net::TopicType* resolve(srf::Context& context, const std::string& topic);  // 원격 토픽의 코덱
@@ -55,5 +57,6 @@ int bag_report(const Args& args);
 int topic_list(const Args& args);
 int topic_hz(const Args& args);
 int topic_echo(const Args& args);
+int discover_command(const Args& args);
 
 }  // namespace srf::cli

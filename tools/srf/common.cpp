@@ -23,10 +23,29 @@ Args parse(int argc, char** argv, int from) {
 }
 
 std::string robot_address(const Args& args) {
-  if (const char* env = std::getenv("SRF_ROBOT"); env != nullptr && *env != '\0') {
-    return args.get("--robot", env);
+  const char* env = std::getenv("SRF_ROBOT");
+  const std::string robot = args.get("--robot", env != nullptr && *env != '\0' ? env : "127.0.0.1:9000");
+  if (robot != "auto") {
+    return robot;
   }
-  return args.get("--robot", "127.0.0.1:9000");
+  // --robot auto: 같은 네트워크에서 알림을 보내는 SRF 앱이 하나면 거기에 붙는다. 한 번만 찾는다.
+  static std::string discovered;
+  if (!discovered.empty()) {
+    return discovered;
+  }
+  const auto found = srf::net::discover(2.0);
+  if (found.size() == 1) {
+    std::fprintf(stderr, "srf: 찾음 %s (%s:%u)\n", found[0].name.c_str(), found[0].host.c_str(),
+                 static_cast<unsigned>(found[0].port));
+    discovered = found[0].host + ":" + std::to_string(found[0].port);
+    return discovered;
+  }
+  std::string message = found.empty() ? "알림을 보내는 SRF 앱을 찾지 못했다 (같은 네트워크인지, 로봇 앱이 --port로 대기 중인지 확인)"
+                                      : "여러 대를 찾았다 — --robot HOST:PORT로 고르라:";
+  for (const auto& peer : found) {
+    message += "\n  " + peer.name + "  " + peer.host + ":" + std::to_string(peer.port);
+  }
+  throw std::runtime_error(message);
 }
 
 std::vector<std::string> split_commas(const std::string& text) {
@@ -41,11 +60,13 @@ std::vector<std::string> split_commas(const std::string& text) {
   return items;
 }
 
-srf::Context::Options peer_options(const std::string& robot, const std::string& name) {
+srf::Context::Options peer_options(const Args& args, const std::string& name) {
   srf::Context::Options options;
   options.name = name;
   options.network.name = name;
-  options.network.servers = {robot};
+  options.network.servers = {robot_address(args)};
+  const char* env = std::getenv("SRF_TOKEN");
+  options.network.token = args.get("--token", env != nullptr ? env : "");
   return options;
 }
 

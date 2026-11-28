@@ -21,7 +21,7 @@ int bag_record(const Args& args) {
   recorder_options.topics = all ? std::vector<std::string>{} : args.positional;
   auto recorder = std::make_unique<srf::bag::Recorder>(recorder_options);
   auto* recorder_ptr = recorder.get();
-  srf::App app(nullptr, peer_options(robot, "srf_bag_record"), srf::extensions(std::move(recorder)));
+  srf::App app(nullptr, peer_options(args, "srf_bag_record"), srf::extensions(std::move(recorder)));
   if (!wait_connected(app.context(), robot)) {
     return 1;
   }

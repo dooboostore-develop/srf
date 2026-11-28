@@ -68,6 +68,23 @@ ros2 topic echo /pak/scan --qos-reliability best_effort
 bridge.topics.push_back({"goal_pose", "geometry_msgs/PoseStamped", srf::ros2::Direction::RosToSrf, srf::QOS_DEFAULT});
 ```
 
+## 서비스 · 액션
+
+```cpp
+srf::ros2::Ros2BridgeOptions bridge;
+bridge.services = {
+    {"enable", "std_srvs/SetBool", srf::ros2::Direction::RosToSrf},   // ROS가 부르면 SRF 서비스로
+    {"reset_map", "std_srvs/Trigger", srf::ros2::Direction::SrfToRos}, // SRF가 부르면 ROS 서비스로
+};
+bridge.actions = {
+    {"navigate_to_pose", "nav2_msgs/NavigateToPose", srf::ros2::Direction::RosToSrf},  // rviz2 2D Goal Pose → SRF 내비게이션
+};
+```
+
+- 서비스: `std_srvs/SetBool`, `std_srvs/Trigger` (`Ros2Bridge::supported_services()`). SRF 서비스가 다른 기기에 있으면 PeerNetwork RPC까지 이어집니다.
+- 액션: `nav2_msgs/NavigateToPose` — nav2_msgs가 있는 환경에서 빌드했을 때만 (`apt install ros-<distro>-nav2-msgs`). 피드백·결과·취소를 양방향으로 옮깁니다.
+- 서비스·액션 콜백은 다른 쪽 응답을 기다리므로 브리지의 ROS 실행기는 스레드 4개(MultiThreadedExecutor)로 돕니다. 응답 대기는 `call_timeout`(기본 5초).
+
 ## 동작
 
 - **QoS**: SRF의 기록 깊이(KEEP_LAST N / KEEP_ALL)와 durability(TransientLocal)를 ROS 쪽에 그대로 씁니다. 신뢰성은 SRF에 없는 개념이라 경로마다 정합니다.
@@ -78,6 +95,5 @@ bridge.topics.push_back({"goal_pose", "geometry_msgs/PoseStamped", srf::ros2::Di
 ## 다음 단계
 
 - QoS 자동 (ROS 발행자 QoS 읽기), 구독자가 있을 때만 잇기
-- 서비스 (SetBool, Trigger, 지도 저장/불러오기)
-- 액션 (NavigateToPose, FollowJointTrajectory)
+- 서비스·액션 타입 더하기 (지도 저장/불러오기, FollowJointTrajectory)
 - 양쪽 그래프를 보고 자동으로 잇는 발견 모드

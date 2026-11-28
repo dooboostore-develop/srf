@@ -10,7 +10,7 @@ namespace {
 
 void print_usage(const std::string& program) {
   std::printf(
-      "usage: %s [--robot HOST:PORT] [--port PORT] [--bind ADDRESS] [--www DIR]\n",
+      "usage: %s [--robot HOST:PORT] [--token TOKEN] [--port PORT] [--bind ADDRESS] [--www DIR]\n",
       program.c_str());
 }
 
@@ -73,7 +73,11 @@ bool parse_viz_web_options(int argc, char** argv, VizWebOptions& options, bool& 
 
   for (int index = 1; index < argc; ++index) {
     const std::string argument = argv[index];
-    if (argument == "--robot") {
+    if (argument == "--token") {
+      if (!value_for(argc, argv, index, "--token", options.token, error)) {
+        return false;
+      }
+    } else if (argument == "--robot") {
       std::string text;
       if (!value_for(argc, argv, index, "--robot", text, error)) {
         return false;

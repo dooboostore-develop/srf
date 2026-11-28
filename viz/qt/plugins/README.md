@@ -1,4 +1,4 @@
-# viz/plugins
+# viz/qt/plugins
 
 코어 Viz 패널은 `VizWindow`에 하드코딩되지 않는다. 필요한 플러그인만 골라 붙인다.
 

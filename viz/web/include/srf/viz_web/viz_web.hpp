@@ -13,7 +13,7 @@
 #include "srf/viz_web/web_rpc.hpp"
 
 #ifndef SRF_VIZ_WEB_ROOT
-#define SRF_VIZ_WEB_ROOT "viz-web/www"
+#define SRF_VIZ_WEB_ROOT "viz/web/www"
 #endif
 
 namespace srf {
@@ -27,6 +27,7 @@ class HttpServer;
 struct VizWebOptions {
   std::string robot_host = "127.0.0.1";
   std::uint16_t robot_port = 9000;
+  std::string token;  // 로봇이 토큰 인증을 걸었을 때 (--token)
   std::string bind_address = "0.0.0.0";
   std::uint16_t port = 8080;
   std::string www_root = SRF_VIZ_WEB_ROOT;

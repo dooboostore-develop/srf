@@ -22,6 +22,12 @@
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/header.hpp>
 #include <std_msgs/msg/string.hpp>
+#include <std_srvs/srv/set_bool.hpp>
+#include <std_srvs/srv/trigger.hpp>
+#ifdef SRF_ROS2_HAS_NAV2
+#include <nav2_msgs/action/navigate_to_pose.hpp>
+#include "srf/msgs/nav2_msgs.hpp"
+#endif
 #include <tf2_msgs/msg/tf_message.hpp>
 
 #include "srf/msgs.hpp"
@@ -267,5 +273,72 @@ inline void convert(const msgs::String& in, std_msgs::msg::String& out) { out.da
 inline void convert(const std_msgs::msg::String& in, msgs::String& out) { out.data = in.data; }
 inline void convert(const msgs::Bool& in, std_msgs::msg::Bool& out) { out.data = in.data; }
 inline void convert(const std_msgs::msg::Bool& in, msgs::Bool& out) { out.data = in.data; }
+
+// ---- 서비스 ----
+inline void convert(const std_srvs::srv::SetBool::Request& in, msgs::SetBoolRequest& out) { out.data = in.data; }
+inline void convert(const msgs::SetBoolRequest& in, std_srvs::srv::SetBool::Request& out) { out.data = in.data; }
+inline void convert(const msgs::SetBoolResponse& in, std_srvs::srv::SetBool::Response& out) {
+  out.success = in.success;
+  out.message = in.message;
+}
+inline void convert(const std_srvs::srv::SetBool::Response& in, msgs::SetBoolResponse& out) {
+  out.success = in.success;
+  out.message = in.message;
+}
+inline void convert(const std_srvs::srv::Trigger::Request&, msgs::TriggerRequest&) {}
+inline void convert(const msgs::TriggerRequest&, std_srvs::srv::Trigger::Request&) {}
+inline void convert(const msgs::TriggerResponse& in, std_srvs::srv::Trigger::Response& out) {
+  out.success = in.success;
+  out.message = in.message;
+}
+inline void convert(const std_srvs::srv::Trigger::Response& in, msgs::TriggerResponse& out) {
+  out.success = in.success;
+  out.message = in.message;
+}
+
+#ifdef SRF_ROS2_HAS_NAV2
+// ---- nav2_msgs/NavigateToPose ----
+using NavigateToPose = nav2_msgs::action::NavigateToPose;
+
+inline builtin_interfaces::msg::Duration to_ros_duration(double seconds) {
+  const auto time = to_ros_time(seconds);
+  builtin_interfaces::msg::Duration duration;
+  duration.sec = time.sec;
+  duration.nanosec = time.nanosec;
+  return duration;
+}
+inline double from_ros_duration(const builtin_interfaces::msg::Duration& d) {
+  return static_cast<double>(d.sec) + static_cast<double>(d.nanosec) * 1e-9;
+}
+
+inline void convert(const NavigateToPose::Goal& in, msgs::nav2::NavigateToPoseGoal& out) {
+  convert(in.pose, out.pose);
+  out.behavior_tree = in.behavior_tree;
+}
+inline void convert(const msgs::nav2::NavigateToPoseGoal& in, NavigateToPose::Goal& out) {
+  convert(in.pose, out.pose);
+  out.behavior_tree = in.behavior_tree;
+}
+inline void convert(const msgs::nav2::NavigateToPoseFeedback& in, NavigateToPose::Feedback& out) {
+  convert(in.current_pose, out.current_pose);
+  out.navigation_time = to_ros_duration(in.navigation_time);
+  out.number_of_recoveries = static_cast<decltype(out.number_of_recoveries)>(in.number_of_recoveries);
+  out.distance_remaining = static_cast<float>(in.distance_remaining);
+}
+inline void convert(const NavigateToPose::Feedback& in, msgs::nav2::NavigateToPoseFeedback& out) {
+  convert(in.current_pose, out.current_pose);
+  out.navigation_time = from_ros_duration(in.navigation_time);
+  out.number_of_recoveries = in.number_of_recoveries;
+  out.distance_remaining = in.distance_remaining;
+}
+inline void convert(const msgs::nav2::NavigateToPoseResult& in, NavigateToPose::Result& out) {
+  out.error_code = static_cast<decltype(out.error_code)>(in.error_code);
+  out.error_msg = in.error_msg;
+}
+inline void convert(const NavigateToPose::Result& in, msgs::nav2::NavigateToPoseResult& out) {
+  out.error_code = in.error_code;
+  out.error_msg = in.error_msg;
+}
+#endif
 
 }  // namespace srf::ros2::detail

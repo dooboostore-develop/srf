@@ -1,7 +1,7 @@
 find_package(Qt6 6.4 QUIET COMPONENTS Core Gui Widgets)
 
 if(NOT Qt6_FOUND)
-  message(STATUS "srf/viz: Qt6를 찾지 못해 viz 패키지를 건너뛴다 (qt6-base-dev 설치 필요)")
+  message(STATUS "srf/viz/qt: Qt6를 찾지 못해 viz 패키지를 건너뛴다 (qt6-base-dev 설치 필요)")
   return()
 endif()
 
@@ -80,7 +80,7 @@ target_compile_options(srf_viz_plugins PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(srf_viz_app main.cpp)
 target_link_libraries(srf_viz_app PRIVATE srf::viz srf::viz_plugins)
 
-# 프로젝트별 Viz 플러그인/앱 (예: srf-default-ws/viz). 프로젝트가 자기 viz-main을 가진다.
+# 프로젝트별 Viz 플러그인/앱 (예: srf-default-ws/viz/qt). 프로젝트가 자기 viz-main을 가진다.
 set(SRF_VIZ_PROJECT_DIR "" CACHE PATH "Optional project-specific viz plugin/app directory")
 if(SRF_VIZ_PROJECT_DIR)
   add_subdirectory(${SRF_VIZ_PROJECT_DIR} ${CMAKE_CURRENT_BINARY_DIR}/project)

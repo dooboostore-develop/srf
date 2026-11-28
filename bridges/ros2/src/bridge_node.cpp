@@ -18,7 +18,7 @@ std::atomic<bool> running{true};
 
 void usage(const char* program) {
   std::fprintf(stderr,
-               "usage: %s --robot HOST:PORT [--namespace NS] [--name NODE]\n"
+               "usage: %s --robot HOST:PORT [--namespace NS] [--name NODE] [--token TOKEN]\n"
                "  --robot      SRF 앱의 PeerNetwork 주소 (예: 192.168.0.10:9000)\n"
                "  --namespace  ROS 2 쪽 토픽 접두어 (예: /pak → /pak/scan)\n"
                "  --name       ROS 2 노드 이름 (기본 srf_bridge)\n",
@@ -29,6 +29,7 @@ void usage(const char* program) {
 
 int main(int argc, char** argv) {
   std::string robot;
+  std::string token;
   srf::ros2::Ros2BridgeOptions bridge_options;
   for (int i = 1; i < argc; ++i) {
     const std::string argument = argv[i];
@@ -37,6 +38,8 @@ int main(int argc, char** argv) {
       robot = argv[++i];
     } else if (argument == "--namespace" && has_value) {
       bridge_options.ros_namespace = argv[++i];
+    } else if (argument == "--token" && has_value) {
+      token = argv[++i];
     } else if (argument == "--name" && has_value) {
       bridge_options.node_name = argv[++i];
     } else if (argument == "--help" || argument == "-h") {
@@ -59,6 +62,7 @@ int main(int argc, char** argv) {
   options.name = bridge_options.node_name;
   options.network.name = bridge_options.node_name;
   options.network.servers = {robot};
+  options.network.token = token;
   srf::App app(nullptr, std::move(options),
                srf::extensions(std::make_unique<srf::ros2::Ros2Bridge>(bridge_options)));
   std::printf("[srf_ros2_bridge] robot=%s namespace='%s'\n", robot.c_str(), bridge_options.ros_namespace.c_str());

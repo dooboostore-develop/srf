@@ -17,7 +17,7 @@ mkdir -p "$root/$out_dir"
 docker run --rm -v "$root:/srf" -w /srf "$image" bash -lc "
   set -e
   source /opt/ros/\${ROS_DISTRO}/setup.bash
-  cmake -S /srf -B /tmp/srf -DCMAKE_BUILD_TYPE=Release -DSRF_BUILD_VIZ=OFF -DSRF_BUILD_VIZ_WEB=OFF -DSRF_BUILD_TESTS=OFF > /tmp/srf.log 2>&1
+  cmake -S /srf -B /tmp/srf -DCMAKE_BUILD_TYPE=Release -DSRF_BUILD_VIZ=OFF -DSRF_BUILD_VIZ_WEB=OFF -DSRF_BUILD_VIZ_TUI=OFF -DSRF_BUILD_TESTS=OFF > /tmp/srf.log 2>&1
   cmake --build /tmp/srf -j\$(nproc) --target srf_perf >> /tmp/srf.log 2>&1 || { tail -30 /tmp/srf.log; exit 1; }
   cmake -S /srf/benchmarks/ros2 -B /tmp/ros2 -DCMAKE_BUILD_TYPE=Release > /tmp/ros2.log 2>&1
   cmake --build /tmp/ros2 -j\$(nproc) >> /tmp/ros2.log 2>&1 || { tail -30 /tmp/ros2.log; exit 1; }

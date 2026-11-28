@@ -185,3 +185,155 @@ SRF_TEST(ros2_bridge_tf_both_directions_without_echo) {
   }
   srf_sub.cancel();
 }
+
+// ---------------------------------------------------------------------------
+// 서비스 · 액션
+// ---------------------------------------------------------------------------
+
+#include <std_srvs/srv/set_bool.hpp>
+#include <std_srvs/srv/trigger.hpp>
+
+#include "srf/action.hpp"
+
+namespace {
+
+srf::App make_app_with(srf::ros2::Ros2BridgeOptions options, srf::App::NodeCreate create) {
+  options.topics.clear();
+  return srf::App(std::move(create), {}, srf::extensions(std::make_unique<srf::ros2::Ros2Bridge>(std::move(options))));
+}
+
+}  // namespace
+
+SRF_TEST(ros2_bridge_services_both_directions) {
+  srf::ros2::Ros2BridgeOptions options;
+  options.services = {
+      {"enable", "std_srvs/SetBool", srf::ros2::Direction::RosToSrf, {}},
+      {"ros_trigger", "std_srvs/Trigger", srf::ros2::Direction::SrfToRos, {}},
+  };
+  srf::App app = make_app_with(options, [](srf::Context& context) {
+    std::vector<std::unique_ptr<srf::Node>> nodes;
+    auto node = std::make_unique<srf::Node>(context, "srf_services");
+    node->create_service<srf::msgs::SetBoolRequest, srf::msgs::SetBoolResponse>(
+        "enable", [](const srf::msgs::SetBoolRequest& request) {
+          return srf::msgs::SetBoolResponse{request.data, "handled by srf"};
+        });
+    nodes.push_back(std::move(node));
+    return nodes;
+  });
+  RosPeer peer;
+  // ROS → SRF
+  auto client = peer.node->create_client<std_srvs::srv::SetBool>("/enable");
+  CHECK(client->wait_for_service(5s));
+  auto request = std::make_shared<std_srvs::srv::SetBool::Request>();
+  request->data = true;
+  auto future = client->async_send_request(request);
+  CHECK(future.wait_for(5s) == std::future_status::ready);
+  const auto response = future.get();
+  CHECK(response->success);
+  CHECK_EQ(std::string("handled by srf"), response->message);
+  // SRF → ROS
+  auto service = peer.node->create_service<std_srvs::srv::Trigger>(
+      "/ros_trigger", [](const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+                         std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
+        res->success = true;
+        res->message = "handled by ros";
+      });
+  const auto srf_response =
+      app.context().services().call<srf::msgs::TriggerRequest, srf::msgs::TriggerResponse>("ros_trigger", {});
+  CHECK(srf_response.success);
+  CHECK_EQ(std::string("handled by ros"), srf_response.message);
+}
+
+#ifdef SRF_ROS2_HAS_NAV2
+#include <nav2_msgs/action/navigate_to_pose.hpp>
+#include <rclcpp_action/rclcpp_action.hpp>
+
+#include "srf/msgs/nav2_msgs.hpp"
+
+using Nav = nav2_msgs::action::NavigateToPose;
+using SrfNav = srf::ActionServer<srf::msgs::nav2::NavigateToPoseGoal, srf::msgs::nav2::NavigateToPoseFeedback,
+                                 srf::msgs::nav2::NavigateToPoseResult>;
+
+SRF_TEST(ros2_bridge_navigate_action_ros_to_srf) {
+  // rviz2의 2D Goal Pose처럼 ROS 액션 클라이언트가 goal을 보내면 SRF 내비게이션이 처리한다.
+  srf::ros2::Ros2BridgeOptions options;
+  options.actions = {{"navigate_to_pose", "nav2_msgs/NavigateToPose", srf::ros2::Direction::RosToSrf, {}}};
+  std::atomic<double> goal_x{0.0};
+  srf::App app = make_app_with(options, [](srf::Context&) { return std::vector<std::unique_ptr<srf::Node>>{}; });
+  SrfNav navigator(app.context(), "navigate_to_pose",
+                   [&](srf::ServerGoalHandle<srf::msgs::nav2::NavigateToPoseGoal, srf::msgs::nav2::NavigateToPoseFeedback>& h) {
+                     goal_x = h.goal().pose.pose.position.x;
+                     srf::msgs::nav2::NavigateToPoseFeedback feedback;
+                     feedback.distance_remaining = 0.5;
+                     h.publish_feedback(feedback);
+                     std::this_thread::sleep_for(100ms);
+                     srf::msgs::nav2::NavigateToPoseResult result;
+                     result.error_msg = "arrived";
+                     return result;
+                   });
+  RosPeer peer;
+  auto client = rclcpp_action::create_client<Nav>(peer.node, "/navigate_to_pose");
+  CHECK(client->wait_for_action_server(5s));
+  std::atomic<float> feedback_remaining{-1.0F};
+  rclcpp_action::Client<Nav>::SendGoalOptions send;
+  send.feedback_callback = [&](auto, const std::shared_ptr<const Nav::Feedback> fb) { feedback_remaining = fb->distance_remaining; };
+  Nav::Goal goal;
+  goal.pose.header.frame_id = "map";
+  goal.pose.pose.position.x = 1.25;
+  auto goal_future = client->async_send_goal(goal, send);
+  CHECK(goal_future.wait_for(5s) == std::future_status::ready);
+  auto goal_handle = goal_future.get();
+  CHECK(goal_handle != nullptr);
+  auto result_future = client->async_get_result(goal_handle);
+  CHECK(result_future.wait_for(5s) == std::future_status::ready);
+  const auto wrapped = result_future.get();
+  CHECK(wrapped.code == rclcpp_action::ResultCode::SUCCEEDED);
+  CHECK_EQ(std::string("arrived"), wrapped.result->error_msg);
+  CHECK_NEAR(1.25, goal_x.load(), 1e-9);
+  CHECK_NEAR(0.5, feedback_remaining.load(), 1e-6);
+}
+
+SRF_TEST(ros2_bridge_navigate_action_srf_to_ros) {
+  // SRF가 보낸 goal을 ROS nav2(여기서는 테스트용 액션 서버)가 처리한다.
+  srf::ros2::Ros2BridgeOptions options;
+  options.actions = {{"ros_navigate", "nav2_msgs/NavigateToPose", srf::ros2::Direction::SrfToRos, {}}};
+  srf::App app = make_app_with(options, [](srf::Context&) { return std::vector<std::unique_ptr<srf::Node>>{}; });
+  RosPeer peer;
+  using Handle = rclcpp_action::ServerGoalHandle<Nav>;
+  std::vector<std::thread> workers;
+  std::mutex workers_mutex;
+  auto server = rclcpp_action::create_server<Nav>(
+      peer.node, "/ros_navigate",
+      [](const rclcpp_action::GoalUUID&, std::shared_ptr<const Nav::Goal>) { return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE; },
+      [](std::shared_ptr<Handle>) { return rclcpp_action::CancelResponse::ACCEPT; },
+      [&](std::shared_ptr<Handle> handle) {
+        std::lock_guard<std::mutex> lock(workers_mutex);
+        workers.emplace_back([handle] {
+          auto feedback = std::make_shared<Nav::Feedback>();
+          feedback->distance_remaining = 2.0F;
+          handle->publish_feedback(feedback);
+          std::this_thread::sleep_for(100ms);
+          auto result = std::make_shared<Nav::Result>();
+          result->error_msg = "ros done x=" + std::to_string(handle->get_goal()->pose.pose.position.x);
+          handle->succeed(result);
+        });
+      });
+  srf::ActionClient<srf::msgs::nav2::NavigateToPoseGoal, srf::msgs::nav2::NavigateToPoseFeedback,
+                    srf::msgs::nav2::NavigateToPoseResult>
+      client(app.context(), "ros_navigate");
+  std::atomic<double> remaining{-1.0};
+  srf::msgs::nav2::NavigateToPoseGoal goal;
+  goal.pose.pose.position.x = 3.0;
+  auto handle = client.send_goal(goal, [&](const srf::msgs::nav2::NavigateToPoseFeedback& fb) { remaining = fb.distance_remaining; });
+  CHECK(handle->accepted());
+  const auto outcome = handle->result(10.0);
+  CHECK(outcome.status == srf::GoalStatus::Succeeded);
+  const auto* result = std::any_cast<srf::msgs::nav2::NavigateToPoseResult>(&outcome.result);
+  CHECK(result != nullptr && result->error_msg.find("ros done x=3") == 0);
+  CHECK_NEAR(2.0, remaining.load(), 1e-6);
+  client.shutdown();
+  for (auto& worker : workers) {
+    worker.join();
+  }
+}
+#endif

@@ -9,7 +9,7 @@ int topic_echo(const Args& args) {
   }
   const std::string robot = robot_address(args);
   const std::string topic = args.positional[0];
-  srf::App app(nullptr, peer_options(robot, "srf_topic"));
+  srf::App app(nullptr, peer_options(args, "srf_topic"));
   if (!wait_connected(app.context(), robot)) {
     return 1;
   }

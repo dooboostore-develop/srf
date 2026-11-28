@@ -13,10 +13,13 @@
 #include <vector>
 
 #include <rclcpp/rclcpp.hpp>
+#include <rclcpp_action/rclcpp_action.hpp>
 #include <rmw/types.h>
 
 #include "convert.hpp"
+#include "srf/action.hpp"
 #include "srf/context.hpp"
+#include "srf/service.hpp"
 
 namespace srf::ros2 {
 
@@ -75,6 +78,204 @@ struct Ros2Bridge::Impl {
   };
 
   using MakeLink = std::function<Link(Impl&, const TopicRoute&, const std::string& ros_topic)>;
+
+  struct ServiceLink {
+    srf::ServiceServer srf_service;
+    rclcpp::ServiceBase::SharedPtr ros_service;
+    rclcpp::ClientBase::SharedPtr ros_client;
+  };
+  using MakeService = std::function<ServiceLink(Impl&, const ServiceRoute&, const std::string& ros_name)>;
+  using MakeAction = std::function<std::shared_ptr<void>(Impl&, const ActionRoute&, const std::string& ros_name)>;
+
+  std::chrono::duration<double> timeout() const { return std::chrono::duration<double>(options.call_timeout); }
+
+  // SRF 서비스(요청 SReq, 응답 SRes) ↔ ROS 서비스 Srv. 응답에 success/message가 있다고 본다 (std_srvs).
+  template <class SReq, class SRes, class Srv>
+  static std::pair<std::string, MakeService> service_entry(std::string type) {
+    return {std::move(type), [](Impl& self, const ServiceRoute& route, const std::string& ros_name) {
+              ServiceLink link;
+              Context& context = *self.context;
+              const auto wait = self.timeout();
+              if (route.direction == Direction::RosToSrf) {
+                link.ros_service = self.node->create_service<Srv>(
+                    ros_name,
+                    [&context, name = route.name](const std::shared_ptr<typename Srv::Request> request,
+                                                 std::shared_ptr<typename Srv::Response> response) {
+                      SReq srf_request;
+                      detail::convert(*request, srf_request);
+                      try {
+                        const SRes srf_response = context.services().call<SReq, SRes>(name, srf_request);
+                        detail::convert(srf_response, *response);
+                      } catch (const std::exception& error) {
+                        response->success = false;
+                        response->message = std::string("srf: ") + error.what();
+                      }
+                    },
+                    rclcpp::ServicesQoS(), self.group);
+              } else {
+                auto client = self.node->create_client<Srv>(ros_name, rclcpp::ServicesQoS(), self.group);
+                link.ros_client = client;
+                link.srf_service = context.services().create_service<SReq, SRes>(
+                    route.name, [client, wait, ros_name](const SReq& srf_request) {
+                      if (!client->wait_for_service(std::chrono::duration_cast<std::chrono::nanoseconds>(wait))) {
+                        throw std::runtime_error("ROS 서비스 '" + ros_name + "'가 없다");
+                      }
+                      auto request = std::make_shared<typename Srv::Request>();
+                      detail::convert(srf_request, *request);
+                      auto future = client->async_send_request(request);
+                      if (future.wait_for(wait) != std::future_status::ready) {
+                        throw std::runtime_error("ROS 서비스 '" + ros_name + "' 응답 timeout");
+                      }
+                      SRes srf_response;
+                      detail::convert(*future.get(), srf_response);
+                      return srf_response;
+                    });
+              }
+              return link;
+            }};
+  }
+
+  static const std::unordered_map<std::string, MakeService>& service_table() {
+    static const std::unordered_map<std::string, MakeService> types{
+        service_entry<msgs::SetBoolRequest, msgs::SetBoolResponse, std_srvs::srv::SetBool>("std_srvs/SetBool"),
+        service_entry<msgs::TriggerRequest, msgs::TriggerResponse, std_srvs::srv::Trigger>("std_srvs/Trigger"),
+    };
+    return types;
+  }
+
+  // SRF 액션(Goal/Feedback/Result) ↔ ROS 액션 A. Result의 status를 ROS 결과 상태로 옮긴다.
+  template <class SGoal, class SFeedback, class SResult, class A>
+  static std::pair<std::string, MakeAction> action_entry(std::string type) {
+    return {std::move(type), [](Impl& self, const ActionRoute& route, const std::string& ros_name) -> std::shared_ptr<void> {
+              Context& context = *self.context;
+              const auto wait = self.timeout();
+              if (route.direction == Direction::RosToSrf) {
+                using Handle = rclcpp_action::ServerGoalHandle<A>;
+                auto srf_client = std::make_shared<srf::ActionClient<SGoal, SFeedback, SResult>>(context, route.name);
+                auto server = rclcpp_action::create_server<A>(
+                    self.node, ros_name,
+                    [](const rclcpp_action::GoalUUID&, std::shared_ptr<const typename A::Goal>) {
+                      return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
+                    },
+                    [](std::shared_ptr<Handle>) { return rclcpp_action::CancelResponse::ACCEPT; },
+                    [&self, srf_client](std::shared_ptr<Handle> handle) {
+                      // 실행은 별도 스레드에서 (ROS 실행기를 막지 않는다). shutdown이 기다린다.
+                      std::lock_guard<std::mutex> lock(self.workers_mutex);
+                      self.workers.emplace_back([&self, srf_client, handle] {
+                        auto result = std::make_shared<typename A::Result>();
+                        SGoal goal;
+                        detail::convert(*handle->get_goal(), goal);
+                        std::shared_ptr<srf::ClientGoalHandle<SGoal, SFeedback, SResult>> srf_handle;
+                        try {
+                          srf_handle = srf_client->send_goal(goal, [handle](const SFeedback& feedback) {
+                            auto ros_feedback = std::make_shared<typename A::Feedback>();
+                            detail::convert(feedback, *ros_feedback);
+                            handle->publish_feedback(ros_feedback);
+                          });
+                        } catch (const std::exception&) {
+                          handle->abort(result);
+                          return;
+                        }
+                        if (!srf_handle->accepted()) {
+                          handle->abort(result);
+                          return;
+                        }
+                        bool cancel_sent = false;
+                        srf::ActionResult outcome{srf::GoalStatus::Accepted, std::any{}};
+                        while (!self.stopping.load()) {
+                          outcome = srf_handle->result(0.05);
+                          if (outcome.status != srf::GoalStatus::Accepted) {
+                            break;
+                          }
+                          if (handle->is_canceling() && !cancel_sent) {
+                            cancel_sent = srf_handle->cancel();
+                          }
+                        }
+                        if (outcome.result.has_value()) {
+                          if (const auto* value = std::any_cast<SResult>(&outcome.result)) {
+                            detail::convert(*value, *result);
+                          }
+                        }
+                        if (outcome.status == srf::GoalStatus::Succeeded) {
+                          handle->succeed(result);
+                        } else if (outcome.status == srf::GoalStatus::Canceled && handle->is_canceling()) {
+                          handle->canceled(result);
+                        } else {
+                          handle->abort(result);
+                        }
+                      });
+                    },
+                    rcl_action_server_get_default_options(), self.group);
+                return std::make_shared<std::pair<decltype(server), decltype(srf_client)>>(server, srf_client);
+              }
+              auto client = rclcpp_action::create_client<A>(self.node, ros_name, self.group);
+              auto srf_server = std::make_shared<srf::ActionServer<SGoal, SFeedback, SResult>>(
+                  context, route.name, [&self, client, wait, ros_name](srf::ServerGoalHandle<SGoal, SFeedback>& srf_handle) {
+                    SResult srf_result;
+                    if (!client->wait_for_action_server(std::chrono::duration_cast<std::chrono::nanoseconds>(wait))) {
+                      throw std::runtime_error("ROS 액션 서버 '" + ros_name + "'가 없다");
+                    }
+                    typename A::Goal goal;
+                    detail::convert(srf_handle.goal(), goal);
+                    typename rclcpp_action::Client<A>::SendGoalOptions send_options;
+                    send_options.feedback_callback = [&srf_handle](auto, const std::shared_ptr<const typename A::Feedback> feedback) {
+                      SFeedback srf_feedback;
+                      detail::convert(*feedback, srf_feedback);
+                      srf_handle.publish_feedback(srf_feedback);
+                    };
+                    auto goal_future = client->async_send_goal(goal, send_options);
+                    if (goal_future.wait_for(wait) != std::future_status::ready || !goal_future.get()) {
+                      throw std::runtime_error("ROS 액션 '" + ros_name + "'이 goal을 받지 않았다");
+                    }
+                    auto goal_handle = goal_future.get();
+                    auto result_future = client->async_get_result(goal_handle);
+                    bool cancel_sent = false;
+                    while (result_future.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready) {
+                      if (self.stopping.load()) {
+                        throw std::runtime_error("bridge 종료");
+                      }
+                      if (srf_handle.is_cancel_requested() && !cancel_sent) {
+                        client->async_cancel_goal(goal_handle);
+                        cancel_sent = true;
+                      }
+                    }
+                    const auto wrapped = result_future.get();
+                    if (wrapped.result) {
+                      detail::convert(*wrapped.result, srf_result);
+                    }
+                    if (wrapped.code != rclcpp_action::ResultCode::SUCCEEDED) {
+                      throw std::runtime_error("ROS 액션 결과: " + std::to_string(static_cast<int>(wrapped.code)));
+                    }
+                    return srf_result;
+                  });
+              return std::make_shared<std::pair<decltype(client), decltype(srf_server)>>(client, srf_server);
+            }};
+  }
+
+  static const std::unordered_map<std::string, MakeAction>& action_table() {
+    static const std::unordered_map<std::string, MakeAction> types{
+#ifdef SRF_ROS2_HAS_NAV2
+        action_entry<msgs::nav2::NavigateToPoseGoal, msgs::nav2::NavigateToPoseFeedback, msgs::nav2::NavigateToPoseResult,
+                     nav2_msgs::action::NavigateToPose>("nav2_msgs/NavigateToPose"),
+#endif
+    };
+    return types;
+  }
+
+  template <class Route>
+  std::string ros_name_for(const Route& route) const {
+    if (!route.ros_name.empty()) {
+      return route.ros_name;
+    }
+    std::string prefix = options.ros_namespace;
+    while (!prefix.empty() && prefix.back() == '/') {
+      prefix.pop_back();
+    }
+    if (!prefix.empty() && prefix.front() != '/') {
+      prefix.insert(prefix.begin(), '/');
+    }
+    return prefix + "/" + route.name;
+  }
 
   explicit Impl(Ros2BridgeOptions options_value) : options(std::move(options_value)) {}
 
@@ -166,16 +367,36 @@ struct Ros2Bridge::Impl {
                                     "'은 변환표에 없다");
       }
     }
+    for (const auto& route : options.services) {
+      if (service_table().find(route.type) == service_table().end() || route.direction == Direction::Both) {
+        throw std::invalid_argument("srf ros2 bridge: 서비스 '" + route.name + "'의 타입 '" + route.type +
+                                    "' 또는 방향(RosToSrf/SrfToRos)이 맞지 않다");
+      }
+    }
+    for (const auto& route : options.actions) {
+      if (action_table().find(route.type) == action_table().end() || route.direction == Direction::Both) {
+        throw std::invalid_argument("srf ros2 bridge: 액션 '" + route.name + "'의 타입 '" + route.type +
+                                    "' 또는 방향이 맞지 않다 (nav2_msgs 없이 빌드했나?)");
+      }
+    }
     if (!rclcpp::ok()) {
       // 종료는 App이 맡는다: rclcpp가 SIGINT 핸들러를 설치하지 않게 한다.
       rclcpp::init(0, nullptr, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
       owns_rclcpp = true;
     }
     node = std::make_shared<rclcpp::Node>(options.node_name);
+    group = node->create_callback_group(rclcpp::CallbackGroupType::Reentrant);
     for (const auto& route : options.topics) {
       links.push_back(table().at(route.type)(*this, route, ros_topic_for(route)));
     }
-    executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
+    for (const auto& route : options.services) {
+      services.push_back(service_table().at(route.type)(*this, route, ros_name_for(route)));
+    }
+    for (const auto& route : options.actions) {
+      actions.push_back(action_table().at(route.type)(*this, route, ros_name_for(route)));
+    }
+    // 서비스·액션 콜백은 다른 쪽 응답을 기다리며 막힐 수 있다: 스레드 여러 개로 돌린다.
+    executor = std::make_shared<rclcpp::executors::MultiThreadedExecutor>(rclcpp::ExecutorOptions(), 4);
     executor->add_node(node);
     spin_thread = std::thread([this] { executor->spin(); });
   }
@@ -185,9 +406,23 @@ struct Ros2Bridge::Impl {
       return;
     }
     // SRF 쪽을 먼저 끊어 더 이상 ROS로 내보내지 않게 한 뒤 ROS 실행기를 멈춘다.
+    stopping = true;
     for (auto& link : links) {
       if (link.srf_subscription) {
         link.srf_subscription->cancel();
+      }
+    }
+    for (auto& service : services) {
+      service.srf_service.destroy();
+    }
+    {
+      std::vector<std::thread> running;
+      {
+        std::lock_guard<std::mutex> lock(workers_mutex);
+        running.swap(workers);
+      }
+      for (auto& worker : running) {
+        worker.join();
       }
     }
     if (executor) {
@@ -197,6 +432,8 @@ struct Ros2Bridge::Impl {
       spin_thread.join();
     }
     links.clear();
+    actions.clear();
+    services.clear();
     executor.reset();
     node.reset();
     if (owns_rclcpp) {
@@ -210,7 +447,13 @@ struct Ros2Bridge::Impl {
   Context* context = nullptr;
   OwnMessages own;
   rclcpp::Node::SharedPtr node;
-  std::shared_ptr<rclcpp::executors::SingleThreadedExecutor> executor;
+  std::shared_ptr<rclcpp::Executor> executor;
+  rclcpp::CallbackGroup::SharedPtr group;
+  std::vector<ServiceLink> services;
+  std::vector<std::shared_ptr<void>> actions;
+  std::mutex workers_mutex;
+  std::vector<std::thread> workers;  // ROS→SRF 액션 실행 스레드
+  std::atomic<bool> stopping{false};
   std::thread spin_thread;
   std::vector<Link> links;
   bool owns_rclcpp = false;
@@ -228,6 +471,24 @@ std::vector<TopicRoute> default_topics() {
       // BEST_EFFORT 구독은 RELIABLE/BEST_EFFORT 발행자 모두와 맞는다 (teleop 도구마다 다르다).
       {"cmd_vel", "geometry_msgs/Twist", Direction::RosToSrf, QOS_COMMAND, Reliability::BestEffort, {}},
   };
+}
+
+std::vector<std::string> Ros2Bridge::supported_services() {
+  std::vector<std::string> names;
+  for (const auto& [name, make] : Impl::service_table()) {
+    (void)make;
+    names.push_back(name);
+  }
+  return names;
+}
+
+std::vector<std::string> Ros2Bridge::supported_actions() {
+  std::vector<std::string> names;
+  for (const auto& [name, make] : Impl::action_table()) {
+    (void)make;
+    names.push_back(name);
+  }
+  return names;
 }
 
 std::vector<std::string> Ros2Bridge::supported_types() {

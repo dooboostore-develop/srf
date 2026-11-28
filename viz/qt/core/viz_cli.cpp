@@ -97,6 +97,10 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
       if (!number_for(argc, argv, index, "--duration", options.duration, error)) {
         return false;
       }
+    } else if (argument == "--token") {
+      if (!value_for(argc, argv, index, "--token", options.token, error)) {
+        return false;
+      }
     } else if (argument == "--server") {
       if (!value_for(argc, argv, index, "--server", options.server, error)) {
         return false;

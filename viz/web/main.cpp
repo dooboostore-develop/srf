@@ -29,6 +29,7 @@ int main(int argc, char** argv) {
   if (!options.robot_host.empty()) {
     network.add_server(options.robot_host, options.robot_port);
   }
+  network.token = options.token;
   srf::App app(nullptr, network);
   srf::viz_web::VizWeb web(std::move(options), std::move(registry), app.context());
   if (!web.initialize(error)) {

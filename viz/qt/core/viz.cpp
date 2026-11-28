@@ -38,6 +38,7 @@ ServerAddress parse_server(const std::string& text) {
 net::PeerNetworkOptions peer_network_options(const VizOptions& options) {
   net::PeerNetworkOptions network;
   network.name = "srf_viz";
+  network.token = options.token;
   if (!options.server.empty()) {
     const ServerAddress address = parse_server(options.server);
     network.add_server(address.host, address.port);

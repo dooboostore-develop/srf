@@ -14,6 +14,9 @@ find_package(geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(tf2_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
+find_package(rclcpp_action REQUIRED)
+find_package(nav2_msgs QUIET)  # 있으면 NavigateToPose 액션을 잇는다
 
 set(SRF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH "srf 저장소 루트")
 if(NOT TARGET srf::core)
@@ -27,7 +30,9 @@ set(SRF_ROS2_MSG_TARGETS
   ${geometry_msgs_TARGETS}
   ${sensor_msgs_TARGETS}
   ${nav_msgs_TARGETS}
-  ${tf2_msgs_TARGETS})
+  ${tf2_msgs_TARGETS}
+  ${std_srvs_TARGETS}
+  rclcpp_action::rclcpp_action)
 
 # 헤더(ros2_bridge.hpp)는 rclcpp를 포함하지 않는다. ROS는 링크할 때만 붙는다.
 add_library(srf_ros2_bridge STATIC src/ros2_bridge.cpp)
@@ -37,6 +42,13 @@ target_include_directories(srf_ros2_bridge PUBLIC
   $<INSTALL_INTERFACE:include>)
 target_link_libraries(srf_ros2_bridge PUBLIC srf::core ${SRF_ROS2_MSG_TARGETS})
 target_compile_options(srf_ros2_bridge PRIVATE -Wall -Wextra)
+if(nav2_msgs_FOUND)
+  target_link_libraries(srf_ros2_bridge PUBLIC ${nav2_msgs_TARGETS})
+  target_compile_definitions(srf_ros2_bridge PUBLIC SRF_ROS2_HAS_NAV2=1)
+  message(STATUS "srf_ros2_bridge: nav2_msgs 있음 — NavigateToPose 액션을 잇는다")
+else()
+  message(STATUS "srf_ros2_bridge: nav2_msgs 없음 — 액션 잇기 없이 빌드")
+endif()
 
 # 독립 프로세스 모드: SRF 로봇에 피어로 붙고 ROS 2와 잇는다.
 add_executable(srf_ros2_bridge_node src/bridge_node.cpp)

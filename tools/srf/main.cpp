@@ -25,13 +25,19 @@ const char* kUsage =
     "  topic hz TOPIC                                         수신 주기\n"
     "  topic echo TOPIC                                       메시지 출력 (rosout은 로그 형식)\n"
     "\n"
-    "공통: --robot HOST:PORT  (기본: 환경 변수 SRF_ROBOT, 없으면 127.0.0.1:9000)\n";
+    "  discover [--seconds N]                              같은 네트워크의 SRF 앱 찾기\n"
+    "\n"
+    "공통: --robot HOST:PORT  (auto = 자동 발견, 기본: 환경 변수 SRF_ROBOT, 없으면 127.0.0.1:9000)\n"
+    "      --token TOKEN      로봇이 토큰 인증을 걸었을 때 (기본: 환경 변수 SRF_TOKEN)\n";
 
 }  // namespace
 
 int main(int argc, char** argv) {
   std::signal(SIGINT, [](int) { g_stop = true; });
   std::signal(SIGTERM, [](int) { g_stop = true; });
+  if (argc >= 2 && std::string(argv[1]) == "discover") {
+    return discover_command(parse(argc, argv, 2));
+  }
   if (argc < 3) {
     std::fputs(kUsage, argc >= 2 && (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help") ? stdout : stderr);
     return argc >= 2 ? 0 : 2;

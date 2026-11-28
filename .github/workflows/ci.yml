@@ -1,0 +1,80 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Linux는 Ubuntu 26.04 LTS 컨테이너에서 돈다 (ROS 2 Lyrical과 같은 기준).
+jobs:
+  linux:
+    name: linux (gcc)
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ git cmake ninja-build libzstd-dev  # git: FTXUI(FetchContent)
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRF_BUILD_VIZ=OFF
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+
+  macos:
+    name: macos (clang)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install ninja zstd
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRF_BUILD_VIZ=OFF
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+
+  sanitizers:
+    name: sanitizer (${{ matrix.sanitize }})
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: [thread, "address,undefined"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ cmake ninja-build clang libzstd-dev
+      - run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_CXX_COMPILER=clang++ -DSRF_SANITIZE=${{ matrix.sanitize }}
+          -DSRF_BUILD_VIZ=OFF -DSRF_BUILD_VIZ_WEB=OFF -DSRF_BUILD_VIZ_TUI=OFF -DSRF_BUILD_EXAMPLES=OFF -DSRF_BUILD_BENCH=OFF
+      - run: cmake --build build --target srf_core_tests srf_bag_tests
+      - run: ./build/engine/srf_core_tests && ./build/tools/srf/bag/srf_bag_tests
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+
+  ros2-bridge:
+    name: ros2 bridge (lyrical)
+    runs-on: ubuntu-latest
+    container: ros:lyrical  # Ubuntu 26.04 기반
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          apt-get update && apt-get install -y ros-lyrical-nav2-msgs  # NavigateToPose 액션 테스트까지
+          source /opt/ros/lyrical/setup.bash
+          cmake -S bridges/ros2 -B build -DBUILD_TESTING=ON
+          cmake --build build -j
+          ./build/srf_ros2_bridge_test
+
+  perf:
+    name: perf (quick, 결과 첨부)
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    needs: linux
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ cmake ninja-build libzstd-dev
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSRF_BUILD_VIZ=OFF -DSRF_BUILD_VIZ_TUI=OFF -DSRF_BUILD_TESTS=OFF
+      - run: cmake --build build --target srf_perf
+      - run: ./build/engine/srf_perf --quick --json srf_perf.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: srf-perf
+          path: srf_perf.json

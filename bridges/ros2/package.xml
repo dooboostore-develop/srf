@@ -5,7 +5,7 @@
   <version>0.1.0</version>
   <description>SRF와 ROS 2 사이의 토픽 브리지 (SRF 앱 안에서, 또는 독립 프로세스로)</description>
   <maintainer email="dooboostore@gmail.com">dooboostore</maintainer>
-  <license>Proprietary</license>
+  <license>MIT</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
@@ -16,6 +16,8 @@
   <depend>sensor_msgs</depend>
   <depend>nav_msgs</depend>
   <depend>tf2_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>rclcpp_action</depend>
 
   <export>
     <build_type>ament_cmake</build_type>

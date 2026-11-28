@@ -17,7 +17,8 @@ add_executable(srf_cli
   bag/summary.cpp
   topic/list.cpp
   topic/hz.cpp
-  topic/echo.cpp)
+  topic/echo.cpp
+  topic/discover.cpp)
 set_target_properties(srf_cli PROPERTIES OUTPUT_NAME srf)
 target_include_directories(srf_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(srf_cli PRIVATE srf::bag srf::core)

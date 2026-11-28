@@ -16,6 +16,7 @@ class VizWindow;
 
 struct VizOptions {
   std::string server;              // HOST[:PORT], 비어 있으면 로컬
+  std::string token;               // 로봇이 토큰 인증을 걸었을 때
   std::string fixed_frame = "odom";
   std::string tab = "3d";
   std::string screenshot;          // 비어 있으면 스크린샷 없음

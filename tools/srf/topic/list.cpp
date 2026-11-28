@@ -4,7 +4,7 @@ namespace srf::cli {
 
 int topic_list(const Args& args) {
   const std::string robot = robot_address(args);
-  srf::App app(nullptr, peer_options(robot, "srf_topic"));
+  srf::App app(nullptr, peer_options(args, "srf_topic"));
   if (!wait_connected(app.context(), robot)) {
     return 1;
   }

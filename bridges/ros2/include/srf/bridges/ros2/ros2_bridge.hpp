@@ -31,10 +31,34 @@ struct TopicRoute {
 // 1단계 고정 목록: tf, tf_static(양방향), scan, odom, imu, joint_states, map(SRF→ROS), cmd_vel(ROS→SRF).
 [[nodiscard]] std::vector<TopicRoute> default_topics();
 
+// 서비스 잇기. direction:
+//   RosToSrf — ROS 클라이언트가 부르면 SRF 서비스(로컬 또는 PeerNetwork 너머)로 넘긴다
+//   SrfToRos — SRF 코드가 부르면 ROS 서비스로 넘긴다
+// type: "std_srvs/SetBool", "std_srvs/Trigger" (Ros2Bridge::supported_services())
+struct ServiceRoute {
+  std::string name;  // SRF 서비스 이름
+  std::string type;
+  Direction direction = Direction::RosToSrf;
+  std::string ros_name;  // 비우면 ros_namespace + "/" + name
+};
+
+// 액션 잇기 (방향은 서비스와 같다). type: "nav2_msgs/NavigateToPose" — nav2_msgs가 있는 환경에서 빌드했을 때.
+//   RosToSrf: rviz2의 2D Goal Pose 같은 ROS 액션 클라이언트 → SRF 내비게이션
+//   SrfToRos: SRF가 보내는 goal → ROS nav2
+struct ActionRoute {
+  std::string name;  // SRF 액션 이름 (예: "navigate_to_pose")
+  std::string type;
+  Direction direction = Direction::RosToSrf;
+  std::string ros_name;
+};
+
 struct Ros2BridgeOptions {
   std::string node_name = "srf_bridge";
   std::string ros_namespace;  // 예: "/pak" → "/pak/scan"
   std::vector<TopicRoute> topics = default_topics();
+  std::vector<ServiceRoute> services;  // 기본은 없음 (필요한 것만 연다)
+  std::vector<ActionRoute> actions;
+  double call_timeout = 5.0;  // 서비스 호출 · 액션 응답 대기 (초)
 };
 
 // SRF ↔ ROS 2 토픽 브리지.
@@ -54,6 +78,8 @@ class Ros2Bridge final : public srf::Extension {
 
   // 변환할 수 있는 SRF 메시지 이름 (TopicRoute::type에 쓸 수 있는 값).
   [[nodiscard]] static std::vector<std::string> supported_types();
+  [[nodiscard]] static std::vector<std::string> supported_services();
+  [[nodiscard]] static std::vector<std::string> supported_actions();
 
  private:
   struct Impl;

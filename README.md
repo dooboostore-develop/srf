@@ -62,11 +62,19 @@ ctest --test-dir build --output-on-failure
 
 ```bash
 ./build/simulator/srf_simulator --server 9000 &   # 시뮬레이터가 9000에서 피어 연결을 받는다
-./build/viz-web/srf_viz_web --robot 127.0.0.1:9000 --port 8080
+./build/viz/web/srf_viz_web --robot 127.0.0.1:9000 --port 8080
 # 브라우저: http://localhost:8080/
 ```
 
 ![웹 뷰어: 지도/스캔/플러그인 패널](docs/web.png)
+
+### 터미널 뷰어 (SSH에서도)
+
+```bash
+./build/viz/tui/srf_viz_tui --robot 127.0.0.1:9000      # 1~9 탭 · 화살표/마우스 · q 종료
+```
+
+탭은 전부 플러그인입니다: `topics`(토픽 목록 → 고른 토픽의 주기·크기·내용), `teleop`(w/a/s/d 주행), `log`(rosout, d/i/w/e로 거르기). [FTXUI](https://github.com/ArthurSonzogni/FTXUI)로 그리고, 설치된 FTXUI 6+가 없으면 빌드할 때 받아 옵니다. 플러그인 만들기는 [`viz/tui/README.md`](viz/tui/README.md).
 
 ## 첫 노드
 
@@ -197,6 +205,10 @@ srf::App app(create_nodes, network);
 - **보내기 큐는 토픽마다 발행자 깊이만큼만** 둡니다. 명령은 최신 하나만 나가고, 여러 발행자가 쓰는 `tf`는 서로 덮어쓰지 않습니다.
 - latch 토픽은 깊이만큼 기억했다가 **나중에 붙은 피어에게 다시 보냅니다** (여러 발행자의 고정 변환 전부).
 - 서비스는 로컬에 없으면 원격 피어로 넘기고 `request_id`로 응답을 맞춥니다 (기본 5초 timeout). 액션과 파라미터 서비스도 같은 연결을 씁니다.
+- **버전 확인**: 연결하자마자 프로토콜 버전을 주고받고, 다르면 "상대 v1, 이쪽 v2 — 같은 srf 버전으로 빌드하라"처럼 분명하게 끊습니다 (조용히 잘못 해석하지 않음).
+- **토큰 인증 (선택)**: `network.token = "..."`을 양쪽에 같이 주면 같은 토큰을 가진 피어만 붙습니다. 비우면(기본) 인증 없이 붙습니다. SHA-256 챌린지-응답이라 토큰 자체는 네트워크로 나가지 않습니다. **통신 내용은 암호화하지 않습니다** (TLS 아님) — 우연히·함부로 붙는 것을 막는 접근 제어입니다.
+- **자동 발견**: 대기 중인 앱은 UDP 9099로 1초마다 이름·포트를 알립니다 (`announce = false`로 끔). `srf discover`로 목록을 보고 `--robot auto`로 하나뿐인 로봇에 붙습니다.
+- **큰 메시지와 명령**: 128 KiB를 넘는 프레임은 64 KiB 조각으로 나눠 작은 프레임과 번갈아 보냅니다 (`fragment_threshold`). WiFi처럼 느린 링크에서 카메라를 보내며 명령의 최악 지연을 줄이려면 커널 송신 버퍼도 줄입니다 (`socket_send_buffer = 128 * 1024`). 100 Mbps 링크·카메라 10 fps에서 명령 왕복 p99가 87 ms → 30 ms가 되는 대신 평소(p50)는 0.15 ms → 19 ms가 됩니다 — 기본값은 OS 버퍼 그대로입니다 ([측정](benchmarks/README.md#느린-링크에서-큰-메시지와-명령)).
 - 내 메시지 타입을 네트워크로 보내고 녹화하려면 `srf::net::register_topic_type<T>(kind, encode, decode)`로 한 번 등록합니다 ([예](tools/srf/bag/README.md#내-메시지-타입도-녹화하기)).
 
 ## 들어 있는 것
@@ -209,8 +221,9 @@ srf::App app(create_nodes, network);
 | `engine/.../control/` | 하드웨어 제어: 컨트롤러 매니저, 관절 상태 발행, 궤적·순방향·차동 구동 컨트롤러 |
 | `engine/.../nodes/moveit/` | 팔 동작 계획: 기구학, 데카르트/관절 공간 계획기, 실행 |
 | `simulator/` | 시뮬레이터 코어(월드, 로봇, 러너, 불변 스냅샷)와 Qt 진실 화면, 데모 앱 |
-| `viz/` | Qt 뷰어: TF, URDF 메시, 지도/costmap, 스캔, 경로, 로그, 플러그인 패널, 원격 모드 |
-| `viz-web/` | 브라우저 뷰어: HTTP + WebSocket 게이트웨이(Qt 없음), JS 플러그인 패널, JSON RPC |
+| `viz/qt/` | Qt 뷰어: TF, URDF 메시, 지도/costmap, 스캔, 경로, 로그, 플러그인 패널, 원격 모드 |
+| `viz/web/` | 브라우저 뷰어: HTTP + WebSocket 게이트웨이(Qt 없음), JS 플러그인 패널, JSON RPC |
+| `viz/tui/` | 터미널 뷰어 (FTXUI, SSH에서도): 토픽·주행·로그 탭, C++ 플러그인 |
 | `tools/srf/` | `srf` 명령(`srf bag`, `srf topic`)과 녹화·재생 라이브러리 `srf::bag`(`tools/srf/bag/`: MCAP, Recorder, Player) |
 | `bridges/ros2/` | ROS 2 브리지 (선택, ROS 환경에서만 빌드): 앱 안에서 `srf::Extension`로, 또는 독립 프로세스로 SRF ↔ ROS 2 토픽을 잇는다 |
 
@@ -266,13 +279,18 @@ Qt 뷰어 패널은 `VizPluginRegistry`, 웹 패널은 `VizWebPluginRegistry` + 
 
 ```bash
 ctest --test-dir build --output-on-failure
+cmake -S . -B build-tsan -DSRF_SANITIZE=thread && cmake --build build-tsan --target srf_core_tests   # 경합 검사 (address,undefined도 가능)
 SRF_STRESS=1 SRF_TEST_FILTER=concurrency ./build/engine/srf_core_tests   # 동시성 스트레스 (TSan 빌드 권장)
 ```
 
-테스트 프레임워크 없이 `engine/tests/test_framework.hpp` 하나로 돕니다. 토픽·QoS·실행 줄·타이머·파라미터·TF·URDF·서비스·액션·네트워크·내비게이션·제어·팔 계획·시뮬레이터를 다룹니다.
+테스트 프레임워크 없이 `engine/tests/test_framework.hpp` 하나로 돕니다. GitHub Actions(`.github/workflows/ci.yml`)가 Linux·macOS 빌드와 테스트, TSan/ASan+UBSan, ROS 2 브리지, 성능 스위트(결과 첨부)를 돌립니다. 토픽·QoS·실행 줄·타이머·파라미터·TF·URDF·서비스·액션·네트워크·내비게이션·제어·팔 계획·시뮬레이터를 다룹니다.
 
 ## 다음
 
 - [ ] 진단 집계(Diagnostic updater/aggregator)
 - [ ] 네트워크: 인증/암호화, 다중 클라이언트 심화
 - [ ] 뷰어: 목표 자세 지정, 초기 위치 추정, 지도 편집
+
+## 라이선스
+
+[MIT](LICENSE)
