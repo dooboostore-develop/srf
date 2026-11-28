@@ -27,6 +27,7 @@ std::vector<ContextLink::TopicSpec> default_forward_topics() {
       {"tf_static", Kind::TF, QOS_TF_STATIC},
       {"robot_description", Kind::String, QOS_LATCHED},
       {"map", Kind::Grid, QOS_LATCHED},
+      {"map_markers", Kind::MapMarkers, QOS_LATCHED},
       {"global_costmap/costmap", Kind::Grid, QOS_LATCHED},
       {"local_costmap/costmap", Kind::Grid, QOS_LATCHED},
       {"plan", Kind::Path, QOS_LATCHED},
@@ -241,6 +242,8 @@ bool VizWeb::register_topic(const ContextLink::TopicSpec& spec, const std::strin
         return false;
       }
       found->second.subscribed = true;
+      // 래치 토픽은 이름 목록이 아니라 QoS로: 늦게 붙은 브라우저도 마지막 값을 받는다
+      server_->set_latched(spec.name, found->second.spec.qos.durability == Durability::TransientLocal);
     } catch (const std::exception& exception) {
       error = exception.what();
       return false;

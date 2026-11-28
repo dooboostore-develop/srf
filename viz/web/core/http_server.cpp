@@ -501,7 +501,11 @@ bool HttpServer::serve_static(int fd, const std::string& target) {
 
 void HttpServer::broadcast_binary(std::vector<std::uint8_t> body) {
   const auto topic_name = frame_topic(body);
-  const bool keep = topic_name && cacheable(*topic_name);
+  bool keep = topic_name && cacheable(*topic_name);
+  if (topic_name && !keep) {
+    std::lock_guard<std::mutex> lock(cache_mutex_);
+    keep = latched_topics_.count(*topic_name) != 0;
+  }
   if (topic_name) {
     const int period = throttle_period_ms(*topic_name);
     if (period > 0) {
@@ -563,6 +567,16 @@ void HttpServer::broadcast_text(const std::string& text) {
     if (client && client->alive.load()) {
       client->enqueue(0x1, frame);
     }
+  }
+}
+
+void HttpServer::set_latched(const std::string& topic, bool latched) {
+  std::lock_guard<std::mutex> lock(cache_mutex_);
+  if (latched) {
+    latched_topics_.insert(topic);
+  } else {
+    latched_topics_.erase(topic);
+    cache_.erase(topic);
   }
 }
 

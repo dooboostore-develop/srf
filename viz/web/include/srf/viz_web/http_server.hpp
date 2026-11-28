@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -40,6 +41,8 @@ class HttpServer {
   void broadcast_text(const std::string& text);
   // 로봇 연결이 끊기면 늦게 붙는 브라우저에 옛 프레임을 보내지 않도록 캐시를 비운다.
   void clear_cache();
+  // 래치(TransientLocal) 토픽: 마지막 프레임을 보관했다가 늦게 붙은 브라우저에 준다 (지도·지도 마커 …).
+  void set_latched(const std::string& topic, bool latched);
   // 새 WebSocket 클라이언트가 붙을 때 보낼 현재 상태(예: 로봇 연결 여부).
   void set_text_on_connect(std::function<std::string()> handler) {
     text_on_connect_ = std::move(handler);
@@ -71,6 +74,7 @@ class HttpServer {
   // 고주기 토픽(tf/scan/odom)은 다음 메시지가 금방 오므로 캐시하지 않는다.
   // tf_static만 발행자별로 여러 프레임을 보관한다.
   std::mutex cache_mutex_;
+  std::set<std::string> latched_topics_;  // cache_mutex_로 보호
   std::map<std::string, std::vector<std::shared_ptr<const std::vector<std::uint8_t>>>> cache_;
   // 브라우저 전송 주기 제한: 렌더(60fps)보다 자주 보내봐야 큐만 쌓인다.
   std::mutex throttle_mutex_;

@@ -488,6 +488,90 @@ void register_default_web_rpc(WebRpc& rpc, Context& context) {
     return result;
   });
 
+  // 지도 마커·구역 (map_marker 노드). JSON 모양은 map_markers 토픽과 같다.
+  rpc.add("markers/upsert", [&context](const Json& params, const WebRpc::Notify&) {
+    const auto pose_of = [](const Json& j) {
+      msgs::Pose pose;
+      pose.position = {j["position"]["x"].as_double(), j["position"]["y"].as_double(), j["position"]["z"].as_double()};
+      const Json& q = j["orientation"];
+      pose.orientation = q.is_object() ? msgs::Quaternion{q["x"].as_double(), q["y"].as_double(), q["z"].as_double(),
+                                                          q["w"].as_double(1.0)}
+                                       : msgs::Quaternion{0, 0, 0, 1};
+      return pose;
+    };
+    const auto vector_of = [](const Json& j) {
+      return msgs::Vector3{j["x"].as_double(), j["y"].as_double(), j["z"].as_double()};
+    };
+    const auto properties_of = [](const Json& j) {
+      std::vector<msgs::KeyValue> out;
+      if (j.is_object()) {
+        for (const auto& [key, value] : j.as_object()) {
+          out.push_back({key, value.is_string() ? value.as_string() : value.dump()});
+        }
+      }
+      return out;
+    };
+    msgs::MapMarkers request;
+    if (params["markers"].is_array()) {
+      for (const auto& j : params["markers"].as_array()) {
+        msgs::MapMarker m;
+        m.name = j["name"].as_string();
+        m.kind = j["kind"].as_string();
+        m.frame_id = j["frame_id"].as_string("map");
+        m.pose = pose_of(j["pose"]);
+        m.scale = vector_of(j["scale"]);
+        m.properties = properties_of(j["properties"]);
+        m.lifetime = j["lifetime"].as_double();
+        m.persistent = j["persistent"].as_bool(true);
+        if (!m.name.empty()) request.markers.push_back(std::move(m));
+      }
+    }
+    if (params["zones"].is_array()) {
+      for (const auto& j : params["zones"].as_array()) {
+        msgs::MapZone z;
+        z.name = j["name"].as_string();
+        z.kind = j["kind"].as_string();
+        z.frame_id = j["frame_id"].as_string("map");
+        z.shape = j["shape"].as_string("polygon");
+        if (j["polygon"].is_array()) {
+          for (const auto& p : j["polygon"].as_array()) z.polygon.push_back({p["x"].as_double(), p["y"].as_double(), 0.0});
+        }
+        z.min_z = j["min_z"].as_double();
+        z.max_z = j["max_z"].as_double();
+        if (j["pose"].is_object()) z.pose = pose_of(j["pose"]);
+        z.size = vector_of(j["size"]);
+        z.properties = properties_of(j["properties"]);
+        z.lifetime = j["lifetime"].as_double();
+        z.persistent = j["persistent"].as_bool(true);
+        if (!z.name.empty()) request.zones.push_back(std::move(z));
+      }
+    }
+    const auto response = context.services().call<msgs::MapMarkers, msgs::Bool>("map_marker/upsert", request);
+    Json result = Json::object();
+    result["ok"] = response.data;
+    return result;
+  });
+
+  rpc.add("markers/remove", [&context](const Json& params, const WebRpc::Notify&) {
+    std::string names;
+    for (const auto& name : params["names"].as_array()) {
+      names += name.as_string() + ",";
+    }
+    const auto response = context.services().call<msgs::String, msgs::Bool>("map_marker/remove", msgs::String{names});
+    Json result = Json::object();
+    result["ok"] = response.data;
+    return result;
+  });
+
+  rpc.add("markers/save", [&context](const Json& params, const WebRpc::Notify&) {
+    // 빈 경로 = 지금 지도의 markers.yaml (map_catalog가 불러온 지도)
+    const auto response = context.services().call<msgs::String, msgs::Bool>(
+        "map_marker/save", msgs::String{params["path"].as_string()});
+    Json result = Json::object();
+    result["ok"] = response.data;
+    return result;
+  });
+
   rpc.add("params/get", [&context](const Json& params, const WebRpc::Notify&) {
     msgs::rcl_interfaces::GetParametersRequest request;
     for (const auto& name : params["names"].as_array()) {

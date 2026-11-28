@@ -74,6 +74,8 @@ void register_core_web_plugins(VizWebPluginRegistry& registry,
       registry.add(id, "Teleop", "/plugins/teleop.js");
     } else if (id == "diagnostics") {
       registry.add(id, "Diagnostics", "/plugins/diagnostics.js");
+    } else if (id == "markers") {
+      registry.add(id, "지도 마커 · 구역", "/plugins/markers.js");
     }
   }
 }

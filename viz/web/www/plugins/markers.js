@@ -1,0 +1,318 @@
+// 지도 마커·구역 (map_marker 노드): 찍기·그리기·편집·저장, 2D·3D에 표시.
+//   마커: 이름 붙은 3D 자세 (높이 z, 방향 yaw, 크기)
+//   구역: 다각형 기둥(높이 범위), 상자(3D), 구 — kind "keepout"(못 들어감), "speed"(properties speed_limit m/s), "info"
+//   정보는 properties에 자유롭게 (예: category=can; capacity=5)
+import { button, buttonRow, element, input, parseFields, row, select, setLevel } from './util.js';
+
+const COLORS = {
+  keepout: [255, 82, 72],
+  speed: [255, 176, 46],
+  info: [92, 156, 255],
+};
+const colorOf = (kind, alpha) => {
+  const [r, g, b] = COLORS[kind] || [176, 132, 255];
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+};
+const yawOf = (q) => Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
+const quatOfYaw = (yaw) => ({ x: 0, y: 0, z: Math.sin(yaw / 2), w: Math.cos(yaw / 2) });
+
+// 구역의 바닥 투영 (box는 회전 반영 네 모서리, sphere는 원 근사)
+function footprint(zone) {
+  if (zone.shape === 'polygon') return zone.polygon;
+  const c = zone.pose.position;
+  if (zone.shape === 'sphere') {
+    return Array.from({ length: 32 }, (_, i) => {
+      const a = (i / 32) * Math.PI * 2;
+      return { x: c.x + zone.size.x * Math.cos(a), y: c.y + zone.size.x * Math.sin(a) };
+    });
+  }
+  const yaw = yawOf(zone.pose.orientation);
+  const hx = zone.size.x / 2;
+  const hy = zone.size.y / 2;
+  return [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([x, y]) => ({
+    x: c.x + x * Math.cos(yaw) - y * Math.sin(yaw),
+    y: c.y + x * Math.sin(yaw) + y * Math.cos(yaw),
+  }));
+}
+
+function propertiesText(properties) {
+  return Object.entries(properties || {}).map(([k, v]) => `${k}=${v}`).join('; ');
+}
+
+export function init(host) {
+  const body = host.addPanel('지도 마커 · 구역');
+  let data = { markers: [], zones: [] };
+  let draft = [];      // 그리는 중인 점들
+  let selected = '';   // 선택한 이름
+
+  const toolRow = row(body, '도구');
+  toolRow.textContent = '';
+  const tool = select(toolRow, [
+    { value: 'view', label: '보기' },
+    { value: 'marker', label: '마커 찍기 (클릭)' },
+    { value: 'polygon', label: '구역: 다각형 (클릭… 완료)' },
+    { value: 'box', label: '구역: 상자 (두 모서리 클릭)' },
+    { value: 'sphere', label: '구역: 구 (중심 → 반지름 클릭)' },
+  ]);
+  const name = input(body, '이름 (같은 이름이면 고친다, 비우면 자동)');
+  const kind = input(body, 'kind — 구역: keepout | speed | info, 마커: pick | drop | home …');
+  const geometry = input(body, '높이·크기 — 예: z=0.1; yaw=90; size=0.3,0.3,0.2; min_z=0; max_z=2');
+  const props = input(body, '정보 (자유) — 예: speed_limit=0.15; category=can; capacity=5');
+  const status = row(body, '상태');
+  const actions = buttonRow(body);
+  button(actions, '구역 완료', () => finishPolygon(), 'primary');
+  button(actions, '취소', () => { draft = []; setLevel(status, '취소'); });
+  button(actions, '선택 삭제', () => removeSelected(), 'danger');
+  button(actions, '지도에 저장', async () => {
+    const result = await host.rpc('markers/save', {}).catch((error) => ({ ok: false, error }));
+    setLevel(status, result.ok ? '저장됨 (지금 지도의 markers.yaml)' : '저장 실패 — 지도를 먼저 불러오세요', result.ok ? 'ok' : 'bad');
+  });
+  const list = element('div', 'marker-list');
+  body.append(list);
+
+  const options = () => {
+    const g = parseFields(geometry.value);
+    const num = (key, fallback) => (g.has(key) && Number.isFinite(Number(g.get(key))) ? Number(g.get(key)) : fallback);
+    const size = (g.get('size') || '').split(',').map(Number).filter(Number.isFinite);
+    const properties = {};
+    for (const [k, v] of parseFields(props.value)) properties[k.trim()] = v.trim();
+    return {
+      z: num('z', 0), yaw: (num('yaw', 0) * Math.PI) / 180, size,
+      min_z: num('min_z', 0), max_z: num('max_z', 0), properties,
+    };
+  };
+  const autoName = (prefix) => {
+    const used = new Set([...data.markers, ...data.zones].map((item) => item.name));
+    for (let i = 1; ; ++i) if (!used.has(`${prefix}_${i}`)) return `${prefix}_${i}`;
+  };
+  const send = async (payload, message) => {
+    const result = await host.rpc('markers/upsert', payload).catch((error) => ({ ok: false, error }));
+    setLevel(status, result.ok ? message : `실패: ${result.error?.message || ''}`, result.ok ? 'ok' : 'bad');
+  };
+
+  function finishPolygon() {
+    if (tool.value !== 'polygon' || draft.length < 3) {
+      setLevel(status, '다각형은 점 3개 이상 찍고 완료', 'warn');
+      return;
+    }
+    const o = options();
+    const zoneName = name.value.trim() || autoName(kind.value.trim() || 'zone');
+    send({ zones: [{ name: zoneName, kind: kind.value.trim() || 'info', shape: 'polygon', polygon: draft,
+      min_z: o.min_z, max_z: o.max_z, properties: o.properties }] }, `구역 ${zoneName}`);
+    draft = [];
+  }
+
+  async function removeSelected() {
+    if (!selected) {
+      setLevel(status, '목록에서 고른 뒤 삭제', 'warn');
+      return;
+    }
+    const result = await host.rpc('markers/remove', { names: [selected] }).catch(() => ({ ok: false }));
+    setLevel(status, result.ok ? `${selected} 삭제` : '삭제 실패', result.ok ? 'ok' : 'bad');
+    selected = '';
+  }
+
+  tool.addEventListener('change', () => {
+    draft = [];
+    host.captureMapClick(tool.value === 'view' ? null : onClick);
+    setLevel(status, tool.value === 'view' ? '보기' : '지도를 클릭하세요');
+  });
+
+  function onClick(world) {
+    const o = options();
+    const k = kind.value.trim();
+    if (tool.value === 'marker') {
+      const markerName = name.value.trim() || autoName(k || 'marker');
+      const s = o.size;
+      send({ markers: [{ name: markerName, kind: k || 'waypoint',
+        pose: { position: { x: world.x, y: world.y, z: o.z }, orientation: quatOfYaw(o.yaw) },
+        scale: { x: s[0] || 0, y: s[1] || 0, z: s[2] || 0 }, properties: o.properties }] }, `마커 ${markerName}`);
+    } else if (tool.value === 'polygon') {
+      draft.push({ x: world.x, y: world.y });
+      setLevel(status, `점 ${draft.length}개 — '구역 완료'로 끝내기`);
+    } else if (tool.value === 'box' || tool.value === 'sphere') {
+      draft.push({ x: world.x, y: world.y });
+      if (draft.length < 2) {
+        setLevel(status, tool.value === 'box' ? '반대쪽 모서리 클릭' : '반지름 끝 클릭');
+        return;
+      }
+      const [a, b] = draft;
+      draft = [];
+      const zoneName = name.value.trim() || autoName(k || 'zone');
+      const height = o.size[2] || (tool.value === 'box' ? 1.0 : 0);
+      const zone = tool.value === 'box'
+        ? { shape: 'box', pose: { position: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: o.z + height / 2 }, orientation: quatOfYaw(o.yaw) },
+            size: { x: Math.abs(b.x - a.x), y: Math.abs(b.y - a.y), z: height } }
+        : { shape: 'sphere', pose: { position: { x: a.x, y: a.y, z: o.z }, orientation: quatOfYaw(0) },
+            size: { x: Math.hypot(b.x - a.x, b.y - a.y), y: 0, z: 0 } };
+      send({ zones: [{ name: zoneName, kind: k || 'info', properties: o.properties, ...zone }] }, `구역 ${zoneName}`);
+    }
+  }
+
+  function select_(item, isZone) {
+    selected = item.name;
+    name.value = item.name;
+    kind.value = item.kind;
+    props.value = propertiesText(item.properties);
+    if (isZone) {
+      geometry.value = item.shape === 'polygon' ? `min_z=${item.min_z}; max_z=${item.max_z}` :
+        `z=${(item.pose.position.z - (item.shape === 'box' ? item.size.z / 2 : 0)).toFixed(2)}; size=${item.size.x.toFixed(2)},${item.size.y.toFixed(2)},${item.size.z.toFixed(2)}`;
+    } else {
+      geometry.value = `z=${item.pose.position.z.toFixed(2)}; yaw=${((yawOf(item.pose.orientation) * 180) / Math.PI).toFixed(0)}`;
+    }
+    renderList();
+  }
+
+  function renderList() {
+    list.textContent = '';
+    const add = (item, isZone) => {
+      const line = element('div', `marker-item${item.name === selected ? ' selected' : ''}`);
+      const badge = element('span', 'marker-badge', isZone ? item.shape : '●');
+      badge.style.color = colorOf(item.kind, 1);
+      const label = element('span', '', ` ${item.name}  ·  ${item.kind}${item.persistent ? '' : '  (일시)'}`);
+      const extra = element('span', 'muted', propertiesText(item.properties) ? `  ${propertiesText(item.properties)}` : '');
+      line.append(badge, label, extra);
+      line.style.cursor = 'pointer';
+      line.addEventListener('click', () => select_(item, isZone));
+      list.append(line);
+    };
+    data.zones.forEach((zone) => add(zone, true));
+    data.markers.forEach((marker) => add(marker, false));
+    if (!data.zones.length && !data.markers.length) list.append(element('div', 'muted', '마커·구역 없음'));
+  }
+
+  host.onTopic('map_markers', (message) => {
+    if (!message) return;
+    data = { markers: message.markers || [], zones: message.zones || [] };
+    renderList();
+  });
+
+  host.addOverlay({
+    draw2d(ctx, { worldToScreen, scale }) {
+      for (const zone of data.zones) {
+        const points = footprint(zone).map((p) => worldToScreen(p.x, p.y));
+        if (points.length < 3) continue;
+        ctx.beginPath();
+        points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.closePath();
+        ctx.fillStyle = colorOf(zone.kind, zone.name === selected ? 0.35 : 0.18);
+        ctx.fill();
+        ctx.setLineDash(zone.kind === 'keepout' ? [6, 4] : []);
+        ctx.strokeStyle = colorOf(zone.kind, 0.95);
+        ctx.lineWidth = zone.name === selected ? 2.5 : 1.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const cx = points.reduce((s, p) => s + p.x, 0) / points.length;
+        const cy = points.reduce((s, p) => s + p.y, 0) / points.length;
+        const limit = zone.properties?.speed_limit ? ` ≤${zone.properties.speed_limit}m/s` : '';
+        ctx.fillStyle = colorOf(zone.kind, 1);
+        ctx.font = '12px system-ui';
+        ctx.fillText(`${zone.name}${limit}`, cx - 20, cy);
+      }
+      for (const marker of data.markers) {
+        const p = worldToScreen(marker.pose.position.x, marker.pose.position.y);
+        const yaw = yawOf(marker.pose.orientation);
+        const radius = Math.max(5, (marker.scale?.x || 0) * scale / 2);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = colorOf(marker.kind, marker.name === selected ? 0.6 : 0.35);
+        ctx.fill();
+        ctx.strokeStyle = colorOf(marker.kind, 1);
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.beginPath();  // 방향
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + Math.cos(yaw) * (radius + 8), p.y - Math.sin(yaw) * (radius + 8));
+        ctx.stroke();
+        ctx.fillStyle = '#e8eef8';
+        ctx.font = '12px system-ui';
+        const z = marker.pose.position.z ? ` z${marker.pose.position.z.toFixed(2)}` : '';
+        ctx.fillText(`${marker.name}${z}`, p.x + radius + 4, p.y - radius - 2);
+      }
+      if (draft.length) {  // 그리는 중
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        draft.forEach((d, i) => {
+          const p = worldToScreen(d.x, d.y);
+          i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (const d of draft) {
+          const p = worldToScreen(d.x, d.y);
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+        }
+      }
+    },
+    draw3d(ctx, { project3d }) {
+      const line = (a, b) => {
+        const pa = project3d(a[0], a[1], a[2]);
+        const pb = project3d(b[0], b[1], b[2]);
+        if (!pa || !pb) return;
+        ctx.beginPath();
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.stroke();
+      };
+      for (const zone of data.zones) {
+        ctx.strokeStyle = colorOf(zone.kind, 0.9);
+        ctx.lineWidth = 1.2;
+        if (zone.shape === 'sphere') {  // 수평·수직 원 세 개
+          const c = zone.pose.position;
+          const r = zone.size.x;
+          for (let ring = 0; ring < 3; ++ring) {
+            for (let i = 0; i < 32; ++i) {
+              const a0 = (i / 32) * Math.PI * 2;
+              const a1 = ((i + 1) / 32) * Math.PI * 2;
+              const pt = (a) => (ring === 0 ? [c.x + r * Math.cos(a), c.y + r * Math.sin(a), c.z]
+                : ring === 1 ? [c.x + r * Math.cos(a), c.y, c.z + r * Math.sin(a)] : [c.x, c.y + r * Math.cos(a), c.z + r * Math.sin(a)]);
+              line(pt(a0), pt(a1));
+            }
+          }
+          continue;
+        }
+        let bottom;
+        let top;
+        if (zone.shape === 'box') {  // 회전 반영 여덟 꼭짓점 (yaw만 그린다)
+          const z0 = zone.pose.position.z - zone.size.z / 2;
+          const z1 = zone.pose.position.z + zone.size.z / 2;
+          const base = footprint(zone);
+          bottom = base.map((p) => [p.x, p.y, z0]);
+          top = base.map((p) => [p.x, p.y, z1]);
+        } else {
+          const z0 = zone.min_z || 0;
+          const z1 = zone.max_z || (zone.min_z ? zone.min_z : 0.3);  // 높이 제한 없는 2D 구역은 얇은 벽으로
+          bottom = zone.polygon.map((p) => [p.x, p.y, z0]);
+          top = zone.polygon.map((p) => [p.x, p.y, z1]);
+        }
+        for (let i = 0; i < bottom.length; ++i) {
+          const j = (i + 1) % bottom.length;
+          line(bottom[i], bottom[j]);
+          line(top[i], top[j]);
+          line(bottom[i], top[i]);
+        }
+      }
+      for (const marker of data.markers) {
+        const p = marker.pose.position;
+        ctx.strokeStyle = colorOf(marker.kind, 1);
+        ctx.lineWidth = 1.5;
+        line([p.x, p.y, 0], [p.x, p.y, p.z]);  // 바닥에서 높이까지 기둥
+        const yaw = yawOf(marker.pose.orientation);
+        line([p.x, p.y, p.z], [p.x + Math.cos(yaw) * 0.15, p.y + Math.sin(yaw) * 0.15, p.z]);
+        const s = project3d(p.x, p.y, p.z);
+        if (s) {
+          ctx.fillStyle = colorOf(marker.kind, 1);
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#e8eef8';
+          ctx.font = '11px system-ui';
+          ctx.fillText(marker.name, s.x + 6, s.y - 6);
+        }
+      }
+    },
+  });
+  renderList();
+}

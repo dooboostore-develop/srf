@@ -5,7 +5,7 @@ const textEncoder = new TextEncoder();
 const KIND_NAMES = {
   1: 'Twist', 2: 'String', 3: 'TF', 4: 'Scan', 5: 'Imu', 6: 'Odom',
   7: 'JointState', 8: 'Grid', 9: 'Path', 10: 'Diagnostics', 11: 'Log',
-  12: 'Pose', 13: 'PoseCov', 14: 'Empty', 15: 'Bool', 17: 'Image',
+  12: 'Pose', 13: 'PoseCov', 14: 'Empty', 15: 'Bool', 17: 'Image', 19: 'MapMarkers',
 };
 
 const state = {
@@ -301,6 +301,45 @@ function decodeFrame(buffer) {
     case 14:
       value = {};
       break;
+    case 19: {  // srf_msgs/MapMarkers (map_marker): 마커(3D 자세) + 구역(polygon·box·sphere)
+      const readProperties = () => {
+        const count = reader.u32();
+        const properties = {};
+        for (let index = 0; index < count; ++index) {
+          const key = reader.str();
+          properties[key] = reader.str();
+        }
+        return properties;
+      };
+      const header = readHeader(reader);
+      const markers = [];
+      const markerCount = reader.u32();
+      for (let index = 0; index < markerCount; ++index) {
+        markers.push({
+          name: reader.str(), kind: reader.str(), frame_id: reader.str(),
+          pose: readPose(reader), scale: readPoint(reader), properties: readProperties(),
+          lifetime: reader.f64(), persistent: reader.u8() !== 0,
+        });
+      }
+      const zones = [];
+      const zoneCount = reader.u32();
+      for (let index = 0; index < zoneCount; ++index) {
+        const name = reader.str();
+        const kind = reader.str();
+        const frame_id = reader.str();
+        const shape = reader.str();
+        const pointCount = reader.u32();
+        const polygon = [];
+        for (let p = 0; p < pointCount; ++p) polygon.push({ x: reader.f64(), y: reader.f64() });
+        zones.push({
+          name, kind, frame_id, shape, polygon, min_z: reader.f64(), max_z: reader.f64(),
+          pose: readPose(reader), size: readPoint(reader), properties: readProperties(),
+          lifetime: reader.f64(), persistent: reader.u8() !== 0,
+        });
+      }
+      value = { header, markers, zones };
+      break;
+    }
     case 15:
       value = { data: reader.u8() !== 0 };
       break;
@@ -1145,6 +1184,13 @@ function enhancePanel(section) {
 
 const host = {
   onTopic,
+  // 지도 위에 덧그린다: { draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
+  addOverlay(overlay) {
+    overlays.push(overlay);
+    return () => { const index = overlays.indexOf(overlay); if (index >= 0) overlays.splice(index, 1); };
+  },
+  // 지도(2D) 왼쪽 클릭을 받는다: callback({x, y} 지도 좌표, event). null이면 놓는다.
+  captureMapClick(callback) { mapCapture = callback || null; },
   registerTopic,
   subscribeTopic(name) { return setTopicSubscribed(name, true); },
   unsubscribeTopic(name) { return setTopicSubscribed(name, false); },
@@ -1523,6 +1569,10 @@ function worldToScreen(x, y) {
   };
 }
 
+// 플러그인이 지도 위에 덧그리기 (2D·3D) · 지도 클릭 받기 (host.addOverlay / host.captureMapClick)
+const overlays = [];
+let mapCapture = null;
+
 canvas.addEventListener('pointerdown', (event) => {
   mapPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* 합성 이벤트 */ }
@@ -1538,6 +1588,13 @@ canvas.addEventListener('pointerdown', (event) => {
     return;
   }
   if (mapPointers.size > 2) {
+    return;
+  }
+  if (mapCapture && event.button === 0) {  // 플러그인이 클릭을 맡았다 (마커 찍기·구역 그리기)
+    const rect = canvas.getBoundingClientRect();
+    const world = screenToWorld(event.clientX - rect.left, event.clientY - rect.top);
+    try { mapCapture(world, event); } catch (error) { console.error('map click', error); }
+    event.preventDefault();
     return;
   }
   if ((state.multiGoal || state.goalArmed || state.poseArmed) && event.button === 0) {
@@ -2756,6 +2813,9 @@ function draw3d() {
   draw3dJointAxes();
   draw3dArm();
   draw3dWaypoints();
+  for (const overlay of overlays) {
+    try { overlay.draw3d?.(context3d, { project3d }); } catch (error) { console.error('overlay3d', error); }
+  }
   draw3dGoal();
 }
 
@@ -2912,6 +2972,9 @@ function render() {
   drawOdometry();
   drawGoal();
   drawWaypoints2d();
+  for (const overlay of overlays) {
+    try { overlay.draw2d?.(context, { worldToScreen, screenToWorld, scale: view.scale }); } catch (error) { console.error('overlay', error); }
+  }
   drawRobotModel2d();
   drawRobot();
   {

@@ -211,12 +211,57 @@ srf::App app(create_nodes, network);
 - **큰 메시지와 명령**: WiFi처럼 느린 링크에서 카메라를 보내며 명령의 최악 지연을 줄이려면 두 조절값을 같이 켭니다: `fragment_threshold = 128 * 1024`(큰 프레임을 64 KiB 조각으로 나눠 작은 프레임과 번갈아 보냄) + `socket_send_buffer = 128 * 1024`(커널 송신 버퍼를 줄임). 100 Mbps 링크·카메라 10 fps에서 명령 왕복 p99가 87 ms → 30 ms가 되는 대신 중앙값은 0.15 ms → 19 ms가 됩니다. 조각만 켜면 이득 없이 큰 메시지 왕복만 느려져서(리눅스 1 MiB 1.7 → 2.5 ms) **기본값은 둘 다 꺼짐**입니다 ([측정](benchmarks/README.md#느린-링크에서-큰-메시지와-명령)).
 - 내 메시지 타입을 네트워크로 보내고 녹화하려면 `srf::net::register_topic_type<T>(kind, encode, decode)`로 한 번 등록합니다 ([예](tools/srf/bag/README.md#내-메시지-타입도-녹화하기)).
 
+## 지도 마커 · 구역 (map_marker)
+
+ROS 2에서는 RViz Marker(그리기만)·Nav2 costmap filter(keepout·speed 마스크 이미지)·collision_monitor(다각형)·waypoint(YAML)로 흩어진 "지도 위 어디에 무엇이 있나"를 **노드 하나, 메시지 하나**(`srf_msgs/MapMarkers`)로 모읍니다.
+
+- **마커**: 이름 붙은 3D 자세 + 크기 (작업 위치, 바구니 앞, 접근 자세, 검출한 물품 …)
+- **구역**: `polygon`(다각형 기둥, 높이를 안 주면 2D) · `box`(3D 상자, 방향 포함) · `sphere`
+- **정보는 자유롭게**: `properties` 키-값 (예: `speed_limit=0.15`, `category=can`, `capacity=5`). 엔진이 아는 것은 구역 kind `keepout`(costmap `keepout_filter`가 막는다)과 `speed`(`speed_filter`가 `speed_limit`을 내고 controller가 따른다)
+- **실행 중에 아무 노드나** 넣고 빼기: `map_marker/upsert`·`remove`·`set`·`clear` 서비스. `lifetime`(초)이 지나면 사라지고, `persistent=false`는 저장하지 않는다 (검출 결과 같은 일시 마커)
+- **지도와 묶인다**: `maps/<지도>/markers.yaml` — `map_catalog`가 지도를 불러오면 마커도 불러오고, 저장하면 같이 저장하고, 내리거나 지우면 비운다
+- **웹 Viz** "지도 마커 · 구역" 패널: 지도를 클릭해 마커 찍기, 다각형·상자·구 구역 그리기, 정보 편집·삭제·지도에 저장. 2D·3D 화면에 같이 그린다
+
+![지도 마커·구역 (웹 Viz)](docs/map_markers.png)
+
+```yaml
+# maps/<지도>/markers.yaml (손으로 써도 된다)
+markers:
+  - name: bin_can
+    kind: drop
+    position: [7.6, 2.9, 0.1]
+    yaw: 0
+    properties: {category: can, capacity: 5}
+zones:
+  - name: walkway
+    kind: keepout
+    polygon: [[0, 7.2], [24, 7.2], [24, 8.2], [0, 8.2]]
+  - name: near_mat
+    kind: speed
+    polygon: [[3, 3], [5, 3], [5, 5], [3, 5]]
+    properties: {speed_limit: 0.12}
+  - name: conveyor_space
+    kind: info
+    shape: box
+    position: [13, 12, 1.2]
+    size: [9.4, 0.8, 0.7]
+```
+
+```cpp
+// 작업 로직에서: 이름으로 위치 찾기, 어느 구역인지
+#include "srf/nodes/map/map_marker.hpp"
+const auto* bin = srf::nodes::find_marker(markers, "bin_can");
+auto zones = srf::nodes::zones_at(markers, x, y);             // 지금 위치를 덮는 구역들
+bool inside = srf::nodes::zone_contains(zone, x, y, z);       // 3D 판정 (z 없으면 바닥 투영)
+```
+
 ## 들어 있는 것
 
 | 디렉터리 | 내용 |
 |---|---|
 | `engine/` | 코어 `srf_core`: Node/Context, 토픽+QoS, 실행기, 타이머, 파라미터, 서비스, 액션, TF, URDF, 메시지, PeerNetwork, 기본 노드 |
-| `engine/.../nodes/` | 오도메트리, EKF, 로봇 상태 발행, 속도 다중화·스무딩, 충돌 감시, 지도 서버/저장/카탈로그, SLAM |
+| `engine/.../nodes/` | 오도메트리, EKF, 로봇 상태 발행, 속도 다중화·스무딩, 충돌 감시, SLAM |
+| `engine/.../nodes/map/` | 지도: 서버·저장·카탈로그·파일(map_io), **지도 마커·구역(map_marker)** |
 | `engine/.../nodes/nav2/` | 내비게이션: costmap, 전역 계획기(Navfn, Theta*, Smac 2D/Hybrid), 지역 제어기(Pure Pursuit, DWB, MPPI, Rotation Shim), 행동 트리 내비게이터 |
 | `engine/.../control/` | 하드웨어 제어: 컨트롤러 매니저, 관절 상태 발행, 궤적·순방향·차동 구동 컨트롤러 |
 | `engine/.../nodes/moveit/` | 팔 동작 계획: 기구학, 데카르트/관절 공간 계획기, 실행 |
