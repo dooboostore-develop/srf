@@ -188,6 +188,8 @@ export function init(host) {
   });
 
   host.addOverlay({
+    key: 'map_zones',
+    label: 'Map zones (구역)',
     draw2d(ctx, { worldToScreen, scale }) {
       for (const zone of data.zones) {
         const points = footprint(zone).map((p) => worldToScreen(p.x, p.y));
@@ -208,42 +210,6 @@ export function init(host) {
         ctx.fillStyle = colorOf(zone.kind, 1);
         ctx.font = '12px system-ui';
         ctx.fillText(`${zone.name}${limit}`, cx - 20, cy);
-      }
-      for (const marker of data.markers) {
-        const p = worldToScreen(marker.pose.position.x, marker.pose.position.y);
-        const yaw = yawOf(marker.pose.orientation);
-        const radius = Math.max(5, (marker.scale?.x || 0) * scale / 2);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-        ctx.fillStyle = colorOf(marker.kind, marker.name === selected ? 0.6 : 0.35);
-        ctx.fill();
-        ctx.strokeStyle = colorOf(marker.kind, 1);
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.beginPath();  // 방향
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x + Math.cos(yaw) * (radius + 8), p.y - Math.sin(yaw) * (radius + 8));
-        ctx.stroke();
-        ctx.fillStyle = '#e8eef8';
-        ctx.font = '12px system-ui';
-        const z = marker.pose.position.z ? ` z${marker.pose.position.z.toFixed(2)}` : '';
-        ctx.fillText(`${marker.name}${z}`, p.x + radius + 4, p.y - radius - 2);
-      }
-      if (draft.length) {  // 그리는 중
-        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        draft.forEach((d, i) => {
-          const p = worldToScreen(d.x, d.y);
-          i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
-        });
-        ctx.stroke();
-        ctx.setLineDash([]);
-        for (const d of draft) {
-          const p = worldToScreen(d.x, d.y);
-          ctx.fillStyle = '#fff';
-          ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
-        }
       }
     },
     draw3d(ctx, { project3d }) {
@@ -294,6 +260,43 @@ export function init(host) {
           line(bottom[i], top[i]);
         }
       }
+    },
+  });
+  host.addOverlay({
+    key: 'map_markers',
+    label: 'Map markers (마커)',
+    draw2d(ctx, { worldToScreen, scale }) {
+      for (const marker of data.markers) {
+        const p = worldToScreen(marker.pose.position.x, marker.pose.position.y);
+        const yaw = yawOf(marker.pose.orientation);
+        const radius = Math.max(5, (marker.scale?.x || 0) * scale / 2);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = colorOf(marker.kind, marker.name === selected ? 0.6 : 0.35);
+        ctx.fill();
+        ctx.strokeStyle = colorOf(marker.kind, 1);
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.beginPath();  // 방향
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + Math.cos(yaw) * (radius + 8), p.y - Math.sin(yaw) * (radius + 8));
+        ctx.stroke();
+        ctx.fillStyle = '#e8eef8';
+        ctx.font = '12px system-ui';
+        const z = marker.pose.position.z ? ` z${marker.pose.position.z.toFixed(2)}` : '';
+        ctx.fillText(`${marker.name}${z}`, p.x + radius + 4, p.y - radius - 2);
+      }
+    },
+    draw3d(ctx, { project3d }) {
+      const line = (a, b) => {
+        const pa = project3d(a[0], a[1], a[2]);
+        const pb = project3d(b[0], b[1], b[2]);
+        if (!pa || !pb) return;
+        ctx.beginPath();
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.stroke();
+      };
       for (const marker of data.markers) {
         const p = marker.pose.position;
         ctx.strokeStyle = colorOf(marker.kind, 1);
@@ -310,6 +313,26 @@ export function init(host) {
           ctx.fillStyle = '#e8eef8';
           ctx.font = '11px system-ui';
           ctx.fillText(marker.name, s.x + 6, s.y - 6);
+        }
+      }
+    },
+  });
+  host.addOverlay({  // 그리는 중인 구역 (레이어를 꺼도 보인다)
+    draw2d(ctx, { worldToScreen }) {
+      if (draft.length) {  // 그리는 중
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        draft.forEach((d, i) => {
+          const p = worldToScreen(d.x, d.y);
+          i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (const d of draft) {
+          const p = worldToScreen(d.x, d.y);
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
         }
       }
     },

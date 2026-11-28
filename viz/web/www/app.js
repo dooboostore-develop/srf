@@ -1184,8 +1184,13 @@ function enhancePanel(section) {
 
 const host = {
   onTopic,
-  // 지도 위에 덧그린다: { draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
+  // 지도 위에 덧그린다: { key, label, visible, draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
+  //   key·label을 주면 Displays에 켜고 끄는 칸이 생긴다 (visible: 처음 켜짐 여부, 기본 true)
   addOverlay(overlay) {
+    if (overlay.key && !(overlay.key in state.settings)) {
+      state.settings[overlay.key] = overlay.visible !== false;
+      addDisplay(overlay.key, overlay.label || overlay.key);
+    }
     overlays.push(overlay);
     return () => { const index = overlays.indexOf(overlay); if (index >= 0) overlays.splice(index, 1); };
   },
@@ -1353,7 +1358,7 @@ const displays = [
   ['filtered', 'Odometry filtered'],
 ];
 
-for (const [key, label] of displays) {
+function addDisplay(key, label) {
   const wrapper = document.createElement('label');
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
@@ -1367,6 +1372,7 @@ for (const [key, label] of displays) {
   wrapper.append(checkbox, document.createTextNode(label));
   $('displays').append(wrapper);
 }
+for (const [key, label] of displays) addDisplay(key, label);
 
 function updateTopicRow(topicName, kind) {
   let entry = topicEntries.get(topicName);
@@ -2814,6 +2820,7 @@ function draw3d() {
   draw3dArm();
   draw3dWaypoints();
   for (const overlay of overlays) {
+    if (overlay.key && !state.settings[overlay.key]) continue;
     try { overlay.draw3d?.(context3d, { project3d }); } catch (error) { console.error('overlay3d', error); }
   }
   draw3dGoal();
@@ -2973,6 +2980,7 @@ function render() {
   drawGoal();
   drawWaypoints2d();
   for (const overlay of overlays) {
+    if (overlay.key && !state.settings[overlay.key]) continue;
     try { overlay.draw2d?.(context, { worldToScreen, screenToWorld, scale: view.scale }); } catch (error) { console.error('overlay', error); }
   }
   drawRobotModel2d();

@@ -218,9 +218,10 @@ ROS 2에서는 RViz Marker(그리기만)·Nav2 costmap filter(keepout·speed 마
 - **마커**: 이름 붙은 3D 자세 + 크기 (작업 위치, 바구니 앞, 접근 자세, 검출한 물품 …)
 - **구역**: `polygon`(다각형 기둥, 높이를 안 주면 2D) · `box`(3D 상자, 방향 포함) · `sphere`
 - **정보는 자유롭게**: `properties` 키-값 (예: `speed_limit=0.15`, `category=can`, `capacity=5`). 엔진이 아는 것은 구역 kind `keepout`(costmap `keepout_filter`가 막는다)과 `speed`(`speed_filter`가 `speed_limit`을 내고 controller가 따른다)
-- **실행 중에 아무 노드나** 넣고 빼기: `map_marker/upsert`·`remove`·`set`·`clear` 서비스. `lifetime`(초)이 지나면 사라지고, `persistent=false`는 저장하지 않는다 (검출 결과 같은 일시 마커)
-- **지도와 묶인다**: `maps/<지도>/markers.yaml` — `map_catalog`가 지도를 불러오면 마커도 불러오고, 저장하면 같이 저장하고, 내리거나 지우면 비운다
-- **웹 Viz** "지도 마커 · 구역" 패널: 지도를 클릭해 마커 찍기, 다각형·상자·구 구역 그리기, 정보 편집·삭제·지도에 저장. 2D·3D 화면에 같이 그린다
+- **토픽으로 전달**: `map_markers` (래치 — 늦게 붙어도 지금 목록을 받는다, 네트워크·bag·웹 모두)
+- **읽기·추가·수정·삭제**: 토픽(읽기)과 `map_marker/upsert`(추가·수정, 같은 이름이면 수정)·`remove`·`set`·`clear` 서비스 — 실행 중 아무 노드나. `lifetime`(초)이 지나면 사라지고, `persistent=false`는 저장하지 않는다 (검출 결과 같은 일시 마커)
+- **지도와 묶인다**: `maps/<지도>/markers.yaml` — `map_catalog`가 지도를 불러오면 마커도 불러오고, 지도를 저장하면 같이 저장하고, 내리거나 지우면 비운다. 지도를 불러온 뒤 고치면 **바로 그 지도 폴더에 자동 저장** (`autosave`, 기본 켜짐)
+- **웹 Viz** "지도 마커 · 구역" 패널: 지도를 클릭해 마커 찍기, 다각형·상자·구 구역 그리기, 정보 편집·삭제·지도에 저장. 2D·3D 화면에 같이 그리고, Displays에서 **Map markers / Map zones 레이어를 따로 켜고 끈다** (플러그인 오버레이는 `host.addOverlay({key, label, ...})`로 Displays 칸이 자동으로 생긴다)
 
 ![지도 마커·구역 (웹 Viz)](docs/map_markers.png)
 
