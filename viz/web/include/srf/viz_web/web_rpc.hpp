@@ -7,7 +7,7 @@
 #include <memory>
 #include <string>
 
-#include "srf/viz_web/json.hpp"
+#include "srf/util/json.hpp"
 
 namespace srf {
 class Context;

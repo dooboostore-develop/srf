@@ -1,3 +1,4 @@
+#include "srf/util/base64.hpp"
 #include "srf/viz_web/websocket.hpp"
 
 #include <arpa/inet.h>
@@ -92,24 +93,6 @@ std::array<std::uint8_t, 20> sha1(const std::uint8_t* data, std::size_t size) {
   return digest;
 }
 
-std::string base64_encode(const std::uint8_t* data, std::size_t size) {
-  static constexpr char kTable[] =
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  std::string output;
-  output.reserve((size + 2) / 3 * 4);
-  for (std::size_t index = 0; index < size; index += 3) {
-    const std::uint32_t a = data[index];
-    const std::uint32_t b = index + 1 < size ? data[index + 1] : 0;
-    const std::uint32_t c = index + 2 < size ? data[index + 2] : 0;
-    const std::uint32_t value = (a << 16) | (b << 8) | c;
-    output.push_back(kTable[(value >> 18) & 0x3F]);
-    output.push_back(kTable[(value >> 12) & 0x3F]);
-    output.push_back(index + 1 < size ? kTable[(value >> 6) & 0x3F] : '=');
-    output.push_back(index + 2 < size ? kTable[value & 0x3F] : '=');
-  }
-  return output;
-}
-
 bool recv_exact(int fd, std::uint8_t* buffer, std::size_t size) {
   std::size_t offset = 0;
   while (offset < size) {
@@ -148,7 +131,7 @@ bool send_all(int fd, const std::uint8_t* data, std::size_t size) {
 std::string websocket_accept(const std::string& key) {
   const std::string magic = key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
   const auto digest = sha1(reinterpret_cast<const std::uint8_t*>(magic.data()), magic.size());
-  return base64_encode(digest.data(), digest.size());
+  return srf::base64::encode(digest.data(), digest.size());
 }
 
 bool websocket_read_frame(int fd, std::uint8_t& opcode, std::vector<std::uint8_t>& payload) {

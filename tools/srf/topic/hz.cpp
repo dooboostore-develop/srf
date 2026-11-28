@@ -3,12 +3,12 @@
 namespace srf::cli {
 
 int topic_hz(const Args& args) {
-  if (args.positional.empty()) {
+  if (args.positional().empty()) {
     std::fprintf(stderr, "usage: srf topic hz TOPIC [--robot HOST:PORT]\n");
     return 2;
   }
   const std::string robot = robot_address(args);
-  const std::string topic = args.positional[0];
+  const std::string topic = args.positional()[0];
   srf::App app(nullptr, peer_options(args, "srf_topic"));
   if (!wait_connected(app.context(), robot)) {
     return 1;

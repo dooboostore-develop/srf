@@ -4,15 +4,15 @@
 namespace srf::cli {
 
 int bag_play(const Args& args) {
-  if (args.positional.empty()) {
+  if (args.positional().empty()) {
     std::fprintf(stderr, "usage: srf bag play FILE... [--robot HOST:PORT] [--rate R] [--loop] [--topics a,b]\n");
     return 2;
   }
   const std::string robot = robot_address(args);
   srf::bag::PlayerOptions options;
-  options.paths = args.positional;  // 나눠 녹화한 파일들은 한 시간축으로 이어서
+  options.paths = args.positional();  // 나눠 녹화한 파일들은 한 시간축으로 이어서
   options.rate = std::stod(args.get("--rate", "1"));
-  options.loop = args.flags.count("--loop") != 0;
+  options.loop = args.flag("--loop");
   options.start_offset = std::stod(args.get("--start-offset", "0"));
   options.topics = split_commas(args.get("--topics"));
   std::atomic<bool> connected{false};

@@ -1,3 +1,4 @@
+#include "srf/util/strings.hpp"
 #include "srf/viz_web/http_server.hpp"
 
 #include <arpa/inet.h>
@@ -50,20 +51,6 @@ bool send_all(int fd, const std::uint8_t* data, std::size_t size) {
     offset += static_cast<std::size_t>(sent);
   }
   return true;
-}
-
-std::string lowercase(std::string text) {
-  std::transform(text.begin(), text.end(), text.begin(),
-                 [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
-  return text;
-}
-
-std::string trim(std::string text) {
-  while (!text.empty() && (text.back() == '\r' || text.back() == ' ' || text.back() == '\t')) {
-    text.pop_back();
-  }
-  const auto begin = text.find_first_not_of(" \t");
-  return begin == std::string::npos ? std::string{} : text.substr(begin);
 }
 
 std::optional<std::string> frame_topic(const std::vector<std::uint8_t>& body) {
@@ -385,11 +372,11 @@ void HttpServer::handle_client(int fd) {
     if (colon == std::string::npos) {
       continue;
     }
-    headers[lowercase(trim(line.substr(0, colon)))] = trim(line.substr(colon + 1));
+    headers[srf::strings::lower(srf::strings::trim(line.substr(0, colon)))] = srf::strings::trim(line.substr(colon + 1));
   }
 
   const bool websocket = headers.find("sec-websocket-key") != headers.end() &&
-                         lowercase(headers["upgrade"]).find("websocket") != std::string::npos;
+                         srf::strings::lower(headers["upgrade"]).find("websocket") != std::string::npos;
   if (websocket) {
     const std::string key = headers["sec-websocket-key"];
     const std::string accept = websocket_accept(key);

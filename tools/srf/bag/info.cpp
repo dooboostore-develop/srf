@@ -4,11 +4,11 @@
 namespace srf::cli {
 
 int bag_info(const Args& args) {
-  if (args.positional.empty()) {
+  if (args.positional().empty()) {
     std::fprintf(stderr, "usage: srf bag info FILE...\n");
     return 2;
   }
-  const BagSummary s = summarize(args.positional);
+  const BagSummary s = summarize(args.positional());
   for (const auto& file : s.files) {
     std::printf("file:      %s\n", file.c_str());
   }

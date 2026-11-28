@@ -7,7 +7,6 @@ add_library(srf_viz_web_core STATIC
   core/viz_web_plugins.cpp
   core/context_link.cpp
   core/http_server.cpp
-  core/json.cpp
   core/web_rpc.cpp
   core/websocket.cpp
 )

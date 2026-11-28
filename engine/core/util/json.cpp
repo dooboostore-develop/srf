@@ -1,4 +1,4 @@
-#include "srf/viz_web/json.hpp"
+#include "srf/util/json.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -6,7 +6,7 @@
 #include <iomanip>
 #include <sstream>
 
-namespace srf::viz_web {
+namespace srf {
 
 namespace {
 
@@ -439,4 +439,4 @@ std::string Json::dump() const {
   return out.str();
 }
 
-}  // namespace srf::viz_web
+}  // namespace srf

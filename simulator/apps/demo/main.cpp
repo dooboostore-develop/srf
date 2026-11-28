@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "srf/util/args.hpp"
 #include "srf/app.hpp"
 #include "srf/msgs.hpp"
 #include "srf/nodes/diff_drive_odometry.hpp"
@@ -59,42 +60,22 @@ std::vector<bool> ekf_config(std::initializer_list<int> enabled) {
 int main(int argc, char** argv) {
   QApplication application(argc, argv);
 
-  bool headless = false;
-  bool noisy = true;
-  int pucks = 10;
-  std::uint32_t seed = 42;
-  double duration = 0.0;
-  double zoom = 0.0;
-  int peer_port = 0;
-  std::string screenshot;
-  std::string screenshot_sim;
-  for (int i = 1; i < argc; ++i) {
-    const std::string argument = argv[i];
-    if (argument == "--headless") {
-      headless = true;
-    } else if (argument == "--no-noise") {
-      noisy = false;
-    } else if (argument == "--pucks" && i + 1 < argc) {
-      pucks = std::stoi(argv[++i]);
-    } else if (argument == "--seed" && i + 1 < argc) {
-      seed = static_cast<std::uint32_t>(std::stoul(argv[++i]));
-    } else if (argument == "--screenshot" && i + 1 < argc) {
-      screenshot = argv[++i];
-    } else if (argument == "--screenshot-sim" && i + 1 < argc) {
-      screenshot_sim = argv[++i];
-    } else if (argument == "--duration" && i + 1 < argc) {
-      duration = std::stod(argv[++i]);
-    } else if (argument == "--zoom" && i + 1 < argc) {
-      zoom = std::stod(argv[++i]);
-    } else if (argument == "--server" && i + 1 < argc) {
-      peer_port = std::stoi(argv[++i]);
-    } else if (argument == "--help") {
-      std::cout << "usage: srf_simulator [--screenshot PATH] [--screenshot-sim PATH]\n"
-                   "                       [--duration SEC] [--headless] [--no-noise]\n"
-                   "                       [--pucks N] [--seed N] [--zoom DIST] [--server PORT]\n";
-      return 0;
-    }
+  const srf::Args args(argc, argv);
+  if (args.help()) {
+    std::cout << "usage: srf_simulator [--screenshot PATH] [--screenshot-sim PATH]\n"
+                 "                       [--duration SEC] [--headless] [--no-noise]\n"
+                 "                       [--pucks N] [--seed N] [--zoom DIST] [--server PORT]\n";
+    return 0;
   }
+  const bool headless = args.flag("--headless");
+  const bool noisy = !args.flag("--no-noise");
+  const int pucks = args.get("--pucks", 10);
+  const std::uint32_t seed = args.get("--seed", std::uint32_t{42});
+  double duration = args.get("--duration", 0.0);
+  const double zoom = args.get("--zoom", 0.0);
+  const int peer_port = args.get("--server", 0);
+  const std::string screenshot = args.get("--screenshot", "");
+  const std::string screenshot_sim = args.get("--screenshot-sim", "");
   if (duration <= 0.0) {
     duration = (screenshot.empty() && screenshot_sim.empty() && !headless) ? -1.0 : 4.0;
   }

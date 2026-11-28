@@ -19,24 +19,16 @@
 
 #include "srf/app.hpp"
 #include "srf/net/topic_codec.hpp"
+#include "srf/util/args.hpp"
 
 namespace srf::cli {
 
 using Clock = std::chrono::steady_clock;
 extern std::atomic<bool> g_stop;  // Ctrl+C
 
-struct Args {
-  std::vector<std::string> positional;
-  std::map<std::string, std::string> options;
-  std::set<std::string> flags;
 
-  [[nodiscard]] std::string get(const std::string& key, const std::string& fallback = {}) const {
-    const auto found = options.find(key);
-    return found == options.end() ? fallback : found->second;
-  }
-};
-
-Args parse(int argc, char** argv, int from);
+// 값 없는 플래그 (나머지 "-x 값" 은 옵션)
+inline const std::set<std::string> kFlags = {"-a", "--loop", "--compress", "-h", "--help"};
 std::string robot_address(const Args& args);  // --robot (auto = 자동 발견), 없으면 SRF_ROBOT, 없으면 127.0.0.1:9000
 std::vector<std::string> split_commas(const std::string& text);
 // 로봇에 붙는 Context 설정. --token(없으면 SRF_TOKEN)이 있으면 토큰 인증을 건다.

@@ -145,7 +145,7 @@ struct CsvFile {
 int bag_export(const Args& args) {
   const std::string format = args.get("--format", "jsonl");
   const std::string output = args.get("-o", args.get("--output"));
-  if (args.positional.empty() || output.empty() || (format != "jsonl" && format != "csv" && format != "foxglove")) {
+  if (args.positional().empty() || output.empty() || (format != "jsonl" && format != "csv" && format != "foxglove")) {
     std::fprintf(stderr,
                  "usage: srf bag export FILE... --format jsonl|csv|foxglove -o OUT [--topics a,b]\n"
                  "  jsonl     OUT = 파일 (한 줄에 메시지 하나)\n"
@@ -171,7 +171,7 @@ int bag_export(const Args& args) {
   std::uint64_t written = 0;
   std::map<std::string, std::uint64_t> skipped;  // to_json이 없는 타입
   std::string json;
-  for (const auto& path : args.positional) {
+  for (const auto& path : args.positional()) {
     srf::bag::Reader reader(path);
     srf::bag::Message message;
     while (reader.next(message)) {

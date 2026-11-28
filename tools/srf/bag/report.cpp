@@ -83,11 +83,11 @@ std::string trajectory_svg(const std::vector<std::pair<double, double>>& points)
 
 int bag_report(const Args& args) {
   const std::string output = args.get("-o", args.get("--output", "report.html"));
-  if (args.positional.empty()) {
+  if (args.positional().empty()) {
     std::fprintf(stderr, "usage: srf bag report FILE... [-o report.html]\n");
     return 2;
   }
-  const BagSummary s = summarize(args.positional);
+  const BagSummary s = summarize(args.positional());
   std::ostringstream body;
   body << "<header><h1>srf bag report</h1><p class=\"muted\">";
   for (const auto& file : s.files) {

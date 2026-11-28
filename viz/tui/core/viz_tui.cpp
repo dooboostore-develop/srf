@@ -12,6 +12,8 @@
 
 #include "srf/context.hpp"
 #include "srf/node.hpp"
+#include "srf/util/args.hpp"
+#include "srf/util/strings.hpp"
 
 namespace srf::viz_tui {
 
@@ -89,17 +91,9 @@ class Shell final : public ftxui::ComponentBase {
 
 bool parse_viz_tui_options(int argc, char** argv, VizTuiOptions& options, bool& help, std::string& error) {
   help = false;
-  for (int index = 1; index < argc; ++index) {
-    const std::string argument = argv[index];
-    const auto value = [&](std::string& out) {
-      if (index + 1 >= argc) {
-        error = argument + " 값이 필요하다";
-        return false;
-      }
-      out = argv[++index];
-      return true;
-    };
-    if (argument == "--help" || argument == "-h") {
+  try {
+    const srf::Args args(argc, argv);
+    if (args.help()) {
       std::printf(
           "usage: %s [--robot HOST:PORT] [--token TOKEN] [--plugins a,b]\n"
           "  탭: 1~9 · 탭 안: 화살표/Enter/마우스 · 종료: q\n",
@@ -107,44 +101,34 @@ bool parse_viz_tui_options(int argc, char** argv, VizTuiOptions& options, bool& 
       help = true;
       return true;
     }
-    std::string text;
-    if (argument == "--robot") {
-      if (!value(text)) {
-        return false;
-      }
-      const std::size_t colon = text.rfind(':');
-      options.robot_host = text.substr(0, colon);
+    if (const auto robot = args.value("--robot")) {
+      const std::size_t colon = robot->rfind(':');
+      options.robot_host = robot->substr(0, colon);
       if (colon != std::string::npos) {
-        try {
-          const int port = std::stoi(text.substr(colon + 1));
-          if (port <= 0 || port > 65535) {
-            throw std::out_of_range("port");
-          }
-          options.robot_port = static_cast<std::uint16_t>(port);
-        } catch (...) {
-          error = "--robot 포트가 잘못됐다: " + text;
+        const long long port = srf::strings::to_int(robot->substr(colon + 1)).value_or(0);
+        if (port <= 0 || port > 65535) {
+          error = "--robot 포트가 잘못됐다: " + *robot;
           return false;
         }
+        options.robot_port = static_cast<std::uint16_t>(port);
       }
-    } else if (argument == "--token") {
-      if (!value(options.token)) {
-        return false;
-      }
-    } else if (argument == "--plugins") {
-      if (!value(text)) {
-        return false;
-      }
-      std::stringstream stream(text);
-      options.plugins.clear();
-      for (std::string id; std::getline(stream, id, ',');) {
-        if (!id.empty()) {
-          options.plugins.push_back(id);
-        }
-      }
-    } else {
-      error = "알 수 없는 인자: " + argument;
-      return false;
     }
+    options.token = args.get("--token", options.token);
+    if (const auto plugins = args.value("--plugins")) {
+      options.plugins.clear();
+      for (const auto& id : srf::strings::split(*plugins, ',')) {
+        if (const auto name = srf::strings::trim(id); !name.empty()) options.plugins.push_back(name);
+      }
+    }
+    for (const auto& list : {args.unknown(), args.positional()}) {
+      if (!list.empty()) {
+        error = "알 수 없는 인자: " + list.front();
+        return false;
+      }
+    }
+  } catch (const std::invalid_argument& exception) {
+    error = exception.what();
+    return false;
   }
   return true;
 }

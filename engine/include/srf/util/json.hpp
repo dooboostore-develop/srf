@@ -1,7 +1,7 @@
 #pragma once
 
-// 의존성 없는 최소 JSON. 웹 RPC(브라우저 <-> 게이트웨이)에서만 쓴다.
-// 토픽 데이터는 기존 바이너리 프레임을 그대로 쓰고, RPC는 저빈도라 JSON이 단순하다.
+// 의존성 없는 최소 JSON (파싱·만들기·출력). 웹 RPC, sidecar HTTP 본문, 노드 상태 메시지, YAML 트리(srf/util/yaml.hpp)가 같이 쓴다.
+// 토픽 데이터는 바이너리 프레임을 그대로 쓰고, JSON 은 저빈도·사람이 읽는 곳에만.
 
 #include <cstdint>
 #include <map>
@@ -11,7 +11,7 @@
 #include <variant>
 #include <vector>
 
-namespace srf::viz_web {
+namespace srf {
 
 class Json {
  public:
@@ -58,4 +58,4 @@ class Json {
   std::variant<std::nullptr_t, bool, double, std::string, Array, Object> value_{nullptr};
 };
 
-}  // namespace srf::viz_web
+}  // namespace srf

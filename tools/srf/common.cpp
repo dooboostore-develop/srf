@@ -6,22 +6,6 @@ namespace srf::cli {
 
 std::atomic<bool> g_stop{false};
 
-Args parse(int argc, char** argv, int from) {
-  static const std::set<std::string> kFlags = {"-a", "--loop", "--compress", "-h", "--help"};
-  Args args;
-  for (int i = from; i < argc; ++i) {
-    const std::string argument = argv[i];
-    if (kFlags.count(argument) != 0) {
-      args.flags.insert(argument);
-    } else if (argument.rfind("-", 0) == 0 && i + 1 < argc) {
-      args.options[argument] = argv[++i];
-    } else {
-      args.positional.push_back(argument);
-    }
-  }
-  return args;
-}
-
 std::string robot_address(const Args& args) {
   const char* env = std::getenv("SRF_ROBOT");
   const std::string robot = args.get("--robot", env != nullptr && *env != '\0' ? env : "127.0.0.1:9000");

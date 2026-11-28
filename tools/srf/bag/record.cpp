@@ -5,8 +5,8 @@ namespace srf::cli {
 
 int bag_record(const Args& args) {
   const std::string path = args.get("-o", args.get("--output"));
-  const bool all = args.flags.count("-a") != 0;
-  if (path.empty() || (!all && args.positional.empty())) {
+  const bool all = args.flag("-a");
+  if (path.empty() || (!all && args.positional().empty())) {
     std::fprintf(stderr, "usage: srf bag record [-a | TOPIC...] -o FILE [--robot HOST:PORT] [--duration SEC] [--compress]\n"
                          "                      [--max-size 500M] [--max-duration 10m]\n");
     return 2;
@@ -15,10 +15,10 @@ int bag_record(const Args& args) {
   const double duration = parse_duration(args.get("--duration", "0"));
   srf::bag::RecorderOptions recorder_options;
   recorder_options.path = path;
-  recorder_options.compress = args.flags.count("--compress") != 0;
+  recorder_options.compress = args.flag("--compress");
   recorder_options.max_bytes = parse_size(args.get("--max-size"));
   recorder_options.max_duration = parse_duration(args.get("--max-duration"));
-  recorder_options.topics = all ? std::vector<std::string>{} : args.positional;
+  recorder_options.topics = all ? std::vector<std::string>{} : args.positional();
   auto recorder = std::make_unique<srf::bag::Recorder>(recorder_options);
   auto* recorder_ptr = recorder.get();
   srf::App app(nullptr, peer_options(args, "srf_bag_record"), srf::extensions(std::move(recorder)));
@@ -26,7 +26,8 @@ int bag_record(const Args& args) {
     return 1;
   }
   // 로봇이 이 토픽들을 보내도록 구독한다 (콜백은 비어 있고, 녹화는 Recorder의 탭이 한다).
-  const std::set<std::string> wanted(args.positional.begin(), args.positional.end());
+  const auto topics = args.positional();
+  const std::set<std::string> wanted(topics.begin(), topics.end());
   std::map<std::string, std::shared_ptr<srf::detail::SubscriptionBase>> subscriptions;
   const auto start = Clock::now();
   auto last_refresh = Clock::time_point{};

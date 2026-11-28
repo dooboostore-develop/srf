@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <sstream>
 #include <vector>
+
+#include "srf/util/args.hpp"
+#include "srf/util/strings.hpp"
 
 namespace srf::viz {
 
@@ -11,14 +13,8 @@ namespace {
 
 std::vector<std::string> split_list(const std::string& text) {
   std::vector<std::string> result;
-  std::stringstream stream(text);
-  std::string item;
-  while (std::getline(stream, item, ',')) {
-    const std::size_t begin = item.find_first_not_of(" \t");
-    const std::size_t end = item.find_last_not_of(" \t");
-    if (begin != std::string::npos) {
-      result.push_back(item.substr(begin, end - begin + 1));
-    }
+  for (const auto& item : srf::strings::split(text, ',')) {
+    if (const auto name = srf::strings::trim(item); !name.empty()) result.push_back(name);
   }
   return result;
 }
@@ -31,31 +27,6 @@ void ensure_plugin(std::vector<std::string>& plugins, const std::string& id) {
 
 void remove_plugin(std::vector<std::string>& plugins, const std::string& id) {
   plugins.erase(std::remove(plugins.begin(), plugins.end(), id), plugins.end());
-}
-
-bool value_for(int argc, char** argv, int& index, const char* flag, std::string& value,
-               std::string& error) {
-  if (index + 1 >= argc) {
-    error = std::string(flag) + " 값이 필요하다";
-    return false;
-  }
-  value = argv[++index];
-  return true;
-}
-
-bool number_for(int argc, char** argv, int& index, const char* flag, double& value,
-                std::string& error) {
-  std::string text;
-  if (!value_for(argc, argv, index, flag, text, error)) {
-    return false;
-  }
-  try {
-    value = std::stod(text);
-  } catch (...) {
-    error = std::string(flag) + " 값이 숫자가 아니다: " + text;
-    return false;
-  }
-  return true;
 }
 
 void print_usage(const std::string& program, const VizCliDefaults& defaults) {
@@ -87,57 +58,30 @@ bool parse_viz_options(int argc, char** argv, const VizCliDefaults& defaults, Vi
     program = program.substr(slash + 1);
   }
 
-  for (int index = 1; index < argc; ++index) {
-    const std::string argument = argv[index];
-    if (argument == "--screenshot") {
-      if (!value_for(argc, argv, index, "--screenshot", options.screenshot, error)) {
-        return false;
-      }
-    } else if (argument == "--duration") {
-      if (!number_for(argc, argv, index, "--duration", options.duration, error)) {
-        return false;
-      }
-    } else if (argument == "--token") {
-      if (!value_for(argc, argv, index, "--token", options.token, error)) {
-        return false;
-      }
-    } else if (argument == "--server") {
-      if (!value_for(argc, argv, index, "--server", options.server, error)) {
-        return false;
-      }
-    } else if (argument == "--fixed-frame") {
-      if (!value_for(argc, argv, index, "--fixed-frame", options.fixed_frame, error)) {
-        return false;
-      }
-    } else if (argument == "--tab") {
-      if (!value_for(argc, argv, index, "--tab", options.tab, error)) {
-        return false;
-      }
-    } else if (argument == "--plugins") {
-      if (!value_for(argc, argv, index, "--plugins", plugins_text, error)) {
-        return false;
-      }
-    } else if (argument == "--distance") {
-      if (!number_for(argc, argv, index, "--distance", options.distance, error)) {
-        return false;
-      }
-    } else if (argument == "--manual") {
-      teleop = true;
-      manipulator = true;
-    } else if (argument == "--teleop") {
-      teleop = true;
-    } else if (argument == "--manipulator") {
-      manipulator = true;
-    } else if (argument == "--no-manual") {
-      no_manual = true;
-    } else if (argument == "--no-plugins") {
-      plugins_text.clear();
-    } else if (argument == "--help") {
+  // 앱 전용 플래그는 각 앱이 따로 처리하므로 모르는 인자는 무시한다.
+  try {
+    const srf::Args args(argc, argv);
+    if (args.flag("--help")) {
       print_usage(program, defaults);
       help = true;
       return true;
     }
-    // 앱 전용 플래그는 각 앱이 따로 처리한다.
+    options.screenshot = args.get("--screenshot", options.screenshot);
+    options.duration = args.get("--duration", options.duration);
+    options.token = args.get("--token", options.token);
+    options.server = args.get("--server", options.server);
+    options.fixed_frame = args.get("--fixed-frame", options.fixed_frame);
+    options.tab = args.get("--tab", options.tab);
+    plugins_text = args.get("--plugins", plugins_text);
+    options.distance = args.get("--distance", options.distance);
+    if (args.flag("--manual")) teleop = manipulator = true;
+    teleop = args.flag("--teleop") || teleop;
+    manipulator = args.flag("--manipulator") || manipulator;
+    no_manual = args.flag("--no-manual");
+    if (args.flag("--no-plugins")) plugins_text.clear();
+  } catch (const std::invalid_argument& exception) {
+    error = exception.what();
+    return false;
   }
 
   options.plugins = split_list(plugins_text);
