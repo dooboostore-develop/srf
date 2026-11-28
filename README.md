@@ -183,6 +183,17 @@ srf::App app(create_nodes, network);
 | `simulator/` | 시뮬레이터 코어(월드, 로봇, 러너, 불변 스냅샷)와 Qt 진실 화면, 데모 앱 |
 | `viz/` | Qt 뷰어: TF, URDF 메시, 지도/costmap, 스캔, 경로, 로그, 플러그인 패널, 원격 모드 |
 | `viz-web/` | 브라우저 뷰어: HTTP + WebSocket 게이트웨이(Qt 없음), JS 플러그인 패널, JSON RPC |
+| `bridges/ros2/` | ROS 2 브리지 (선택, ROS 환경에서만 빌드): 앱 안에서 `srf::Bridge`로, 또는 독립 프로세스로 SRF ↔ ROS 2 토픽을 잇는다 |
+
+### 다른 시스템과 잇기 (Bridge)
+
+`srf::App`에 브리지를 넘기면 노드보다 먼저 시작하고, 종료할 때 먼저 멈춥니다. 엔진은 `srf::Bridge` 인터페이스만 알고, 외부 라이브러리는 브리지 구현에만 들어갑니다.
+
+```cpp
+srf::App app(create_nodes, options, srf::bridges(std::make_unique<srf::ros2::Ros2Bridge>()));
+```
+
+ROS 2 브리지는 [`bridges/ros2/`](bridges/ros2/README.md)에 있습니다.
 
 ### 확장하기
 
