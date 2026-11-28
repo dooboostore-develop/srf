@@ -1,4 +1,4 @@
-# krosc/viz/plugins
+# viz/plugins
 
 코어 Viz 패널은 `VizWindow`에 하드코딩되지 않는다. 필요한 플러그인만 골라 붙인다.
 
@@ -9,11 +9,7 @@
 - `navigation` — 2D Pose Estimate, 2D Goal Pose, Multi Goal/Send/Clear/Cancel, Preview/Go
 - `manipulator` — 관절 슬라이더, 그리퍼, Torque/STOW/HOME/E-STOP/Reset
 
-프로젝트 플러그인 예:
-
-- `krosc_ws/viz/plugins/moveit_plugin.cpp`
-- `krosc_ws/viz/plugins/rl_nav_plugin.cpp`
-- `krosc_ws/viz/plugins/project_panel.cpp`
+프로젝트 전용 패널(팔 동작 계획, 학습 제어기 등)은 프로젝트 쪽에서 같은 레지스트리로 추가한다.
 
 쓰는 법:
 
@@ -33,5 +29,5 @@ return viz.run();
 
 `VizWindow`은 고정 프레임/Follow/Reset/Displays/Topics/TF 같은 **기반 UI만** 만든다.
 SLAM/지도, 목표, 텔레옵, 팔 패널은 전부 플러그인이다.
-`Viz`는 Context/Client/Window/플러그인 로드/타이머/스크린샷/종료를 소유하고,
+`Viz`는 Context/Window/플러그인 로드/타이머/스크린샷/종료를 소유하고,
 `main.cpp`는 외부 파라미터만 `VizOptions`로 넘긴다.
