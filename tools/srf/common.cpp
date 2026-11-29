@@ -1,5 +1,7 @@
 #include "common.hpp"
 
+#include "srf/util/env.hpp"
+
 #include <cctype>
 
 namespace srf::cli {
@@ -7,8 +9,7 @@ namespace srf::cli {
 std::atomic<bool> g_stop{false};
 
 std::string robot_address(const Args& args) {
-  const char* env = std::getenv("SRF_ROBOT");
-  const std::string robot = args.get("--robot", env != nullptr && *env != '\0' ? env : "127.0.0.1:9000");
+  const std::string robot = args.get("--robot", srf::env::get("SRF_ROBOT", "127.0.0.1:9000"));
   if (robot != "auto") {
     return robot;
   }
@@ -49,8 +50,7 @@ srf::Context::Options peer_options(const Args& args, const std::string& name) {
   options.name = name;
   options.network.name = name;
   options.network.servers = {robot_address(args)};
-  const char* env = std::getenv("SRF_TOKEN");
-  options.network.token = args.get("--token", env != nullptr ? env : "");
+  options.network.token = args.get("--token", srf::env::get("SRF_TOKEN", ""));
   return options;
 }
 
