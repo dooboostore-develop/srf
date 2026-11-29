@@ -29,7 +29,8 @@ const char* kUsage =
     "  discover [--seconds N]                              같은 네트워크의 SRF 앱 찾기\n"
     "\n"
     "공통: --robot HOST:PORT  (auto = 자동 발견, 기본: 환경 변수 SRF_ROBOT, 없으면 127.0.0.1:9000)\n"
-    "      --token TOKEN      로봇이 토큰 인증을 걸었을 때 (기본: 환경 변수 SRF_TOKEN)\n";
+    "      --token TOKEN      로봇이 토큰 인증을 걸었을 때 (기본: 환경 변수 SRF_TOKEN)\n"
+    "      --timeout SEC      서비스 응답 기다리는 시간 (기본 5초, LLM 처럼 느린 서비스는 늘린다)\n";
 
 }  // namespace
 

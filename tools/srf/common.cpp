@@ -51,6 +51,7 @@ srf::Context::Options peer_options(const Args& args, const std::string& name) {
   options.network.name = name;
   options.network.servers = {robot_address(args)};
   options.network.token = args.get("--token", srf::env::get("SRF_TOKEN", ""));
+  options.network.rpc_timeout_sec = args.get("--timeout", options.network.rpc_timeout_sec);
   return options;
 }
 
