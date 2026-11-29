@@ -604,6 +604,8 @@ function urdfModel() {
       child: clean(joint.getElementsByTagName('child')[0]?.getAttribute('link')),
       origin: parseUrdfOrigin(joint),
       axis: parseUrdfVector(joint.getElementsByTagName('axis')[0]?.getAttribute('xyz'), [0, 0, 1]),
+      lower: Number(joint.getElementsByTagName('limit')[0]?.getAttribute('lower') ?? -Math.PI),
+      upper: Number(joint.getElementsByTagName('limit')[0]?.getAttribute('upper') ?? Math.PI),
       mimic: mimicElement ? clean(mimicElement.getAttribute('joint')) : null,
       multiplier: Number(mimicElement?.getAttribute('multiplier') || 1),
     });
@@ -613,14 +615,18 @@ function urdfModel() {
   return urdfCache;
 }
 
-function urdfTransforms() {
+function urdfTransforms(overrides = null) {
   const model = urdfModel();
   if (!model) return null;
-  const message = state.latest.get('joint_states');
   const positions = new Map();
-  if (message && Array.isArray(message.names) && Array.isArray(message.positions)) {
-    for (let i = 0; i < message.names.length && i < message.positions.length; ++i) {
-      positions.set(message.names[i], message.positions[i]);
+  if (overrides) {
+    for (const [name, value] of overrides) positions.set(name, value);
+  } else {
+    const message = state.latest.get('joint_states');
+    if (message && Array.isArray(message.names) && Array.isArray(message.positions)) {
+      for (let i = 0; i < message.names.length && i < message.positions.length; ++i) {
+        positions.set(message.names[i], message.positions[i]);
+      }
     }
   }
   const byParent = new Map();
@@ -728,6 +734,48 @@ function loadStlMesh(item) {
 }
 
 // 링크의 mesh visual/collision 을 base_link 기준 변환과 함께 모은다. 로딩 전/실패면 빈 배열.
+function urdfWorkspace(pitch, q1 = 0, steps = 14) {
+  const model = urdfModel();
+  if (!model) return [];
+  const limits = new Map();
+  for (const joint of model.joints) {
+    if (!/^joint[1-4]$/.test(joint.name)) continue;
+    const lower = Number.isFinite(joint.lower) ? joint.lower : -Math.PI;
+    const upper = Number.isFinite(joint.upper) ? joint.upper : Math.PI;
+    limits.set(joint.name, [Math.min(lower, upper), Math.max(lower, upper)]);
+  }
+  if (limits.size < 4) return [];
+  const desired = Math.max(-1.5, Math.min(1.5, Number(pitch) || 0));
+  const q1Limits = limits.get('joint1');
+  const q1Value = Math.max(q1Limits[0], Math.min(q1Limits[1], Number(q1) || 0));
+  const [q2a, q2b] = limits.get('joint2');
+  const [q3a, q3b] = limits.get('joint3');
+  const [q4a, q4b] = limits.get('joint4');
+  const n = Math.max(8, Math.min(20, steps));
+  const points = [];
+  const position = new Map([['joint1', q1Value]]);
+  for (let i = 0; i <= n; ++i) {
+    const q2 = q2a + (q2b - q2a) * i / n;
+    for (let j = 0; j <= n; ++j) {
+      const q3 = q3a + (q3b - q3a) * j / n;
+      for (let k = 0; k <= n; ++k) {
+        const q4 = q4a + (q4b - q4a) * k / n;
+        position.set('joint2', q2);
+        position.set('joint3', q3);
+        position.set('joint4', q4);
+        const transforms = urdfTransforms(position);
+        const tip = transforms && transforms.get('end_effector_link');
+        if (!tip) continue;
+        const axisZ = Math.max(-1, Math.min(1, tip[2][0]));
+        const toolPitch = -Math.asin(axisZ);
+        if (Math.abs(toolPitch - desired) > 0.05) continue;
+        points.push([tip[0][3], tip[1][3], tip[2][3]]);
+      }
+    }
+  }
+  return points;
+}
+
 function urdfMeshItems(filter, useVisual = true) {
   const model = urdfModel();
   const transforms = urdfTransforms();
@@ -1377,6 +1425,7 @@ const host = {
   urdfPrimitives,
   urdfLinkFrames,
   urdfMeshItems,
+  urdfWorkspace,
   isArmLink,
   settings: state.settings,
   addView({ id, title }) {
