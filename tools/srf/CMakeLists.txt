@@ -5,7 +5,7 @@ if(NOT SRF_BUILD_TOOLS)
   return()
 endif()
 
-# `srf` 명령: 실행 파일은 하나, 하위 명령은 폴더별 (bag/, topic/)
+# `srf` 명령: 실행 파일은 하나, 하위 명령은 폴더별 (bag/, topic/, service/)
 add_executable(srf_cli
   main.cpp
   common.cpp
@@ -18,7 +18,8 @@ add_executable(srf_cli
   topic/list.cpp
   topic/hz.cpp
   topic/echo.cpp
-  topic/discover.cpp)
+  topic/discover.cpp
+  service/call.cpp)
 set_target_properties(srf_cli PROPERTIES OUTPUT_NAME srf)
 target_include_directories(srf_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(srf_cli PRIVATE srf::bag srf::core)

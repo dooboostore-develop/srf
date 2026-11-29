@@ -50,5 +50,6 @@ int topic_list(const Args& args);
 int topic_hz(const Args& args);
 int topic_echo(const Args& args);
 int discover_command(const Args& args);
+int service_call(const Args& args);
 
 }  // namespace srf::cli

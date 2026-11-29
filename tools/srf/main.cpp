@@ -24,6 +24,7 @@ const char* kUsage =
     "  topic list                                             로봇의 토픽과 타입\n"
     "  topic hz TOPIC                                         수신 주기\n"
     "  topic echo TOPIC                                       메시지 출력 (rosout은 로그 형식)\n"
+    "  service call NAME [TEXT]                               String 요청·응답 서비스 호출 (예: prompt/submit)\n"
     "\n"
     "  discover [--seconds N]                              같은 네트워크의 SRF 앱 찾기\n"
     "\n"
@@ -66,6 +67,9 @@ int main(int argc, char** argv) {
     }
     if (group == "topic" && command == "hz") {
       return topic_hz(args);
+    }
+    if (group == "service" && command == "call") {
+      return service_call(args);
     }
     if (group == "topic" && command == "echo") {
       return topic_echo(args);
