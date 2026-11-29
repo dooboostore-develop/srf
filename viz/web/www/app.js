@@ -1376,6 +1376,7 @@ const host = {
   urdfBoxes,
   urdfPrimitives,
   urdfLinkFrames,
+  urdfMeshItems,
   isArmLink,
   settings: state.settings,
   addView({ id, title }) {
@@ -2139,7 +2140,7 @@ function drawWaypoints2d() {
 // Map 뷰에서도 3D와 같은 URDF 형상을 위에서 본 footprint/링크로 그린다.
 // 기존에는 초록 화살표만 있어서 Qt Viz의 로봇 모델과 달라 보였다.
 function drawRobotModel2d() {
-  if (!state.settings.robot || !state.settings.urdf_visual) return;
+  if (!state.settings.robot) return;
   const base = frameTransform('base_link');
   if (!base) return;
   const c = Math.cos(base.yaw);
@@ -2147,14 +2148,7 @@ function drawRobotModel2d() {
   const toScreen = (point) => worldToScreen(
       base.x + c * point[0] - s * point[1],
       base.y + s * point[0] + c * point[1]);
-  const primitives = urdfPrimitives(null, true);
-  for (const primitive of primitives) {
-    const arm = isArmLink(primitive.name);
-    const isBase = primitive.name === 'base_link';
-    const fill = isBase ? 'rgba(84, 209, 140, 0.30)'
-                        : arm ? 'rgba(150, 165, 185, 0.20)'
-                              : 'rgba(190, 170, 110, 0.22)';
-    const stroke = isBase ? '#54d18c' : '#b8c2d2';
+  const drawPrimitive2d = (primitive, fill, stroke) => {
     if (primitive.type === 'box') {
       // urdfPrimitives의 corners 순서: z가 +인 1,3,5,7이 위쪽 면이다.
       const top = [1, 3, 7, 5].map((index) => toScreen(primitive.corners[index]));
@@ -2187,6 +2181,44 @@ function drawRobotModel2d() {
       context.lineWidth = 1;
       context.stroke();
     }
+  };
+  const drawMesh2d = (items, fill, stroke) => {
+    context.fillStyle = fill;
+    context.strokeStyle = stroke;
+    context.lineWidth = 0.6;
+    for (const item of items) {
+      for (const triangle of item.triangles) {
+        const points = triangle.map((vertex) => {
+          const local = mat4Apply(item.transform, vertex);
+          return toScreen([local[0], local[1]]);
+        });
+        context.beginPath();
+        context.moveTo(points[0].x, points[0].y);
+        context.lineTo(points[1].x, points[1].y);
+        context.lineTo(points[2].x, points[2].y);
+        context.closePath();
+        context.fill();
+        if (stroke) context.stroke();
+      }
+    }
+  };
+  if (state.settings.urdf_visual) {
+    for (const primitive of urdfPrimitives(null, true)) {
+      const arm = isArmLink(primitive.name);
+      const isBase = primitive.name === 'base_link';
+      const fill = isBase ? 'rgba(84, 209, 140, 0.30)'
+                          : arm ? 'rgba(150, 165, 185, 0.20)'
+                                : 'rgba(190, 170, 110, 0.22)';
+      drawPrimitive2d(primitive, fill, isBase ? '#54d18c' : '#b8c2d2');
+    }
+    // 팔 visual은 mesh(위에서 본 삼각형). 3D/MoveIt과 같은 URDF mesh.
+    drawMesh2d(urdfMeshItems(isArmLink, true), 'rgba(150, 165, 185, 0.30)', '');
+  }
+  if (state.settings.urdf_collision) {
+    for (const primitive of urdfPrimitives(null, false)) {
+      drawPrimitive2d(primitive, 'rgba(255, 107, 107, 0.18)', '#ff6b6b');
+    }
+    drawMesh2d(urdfMeshItems(null, false), 'rgba(255, 107, 107, 0.18)', '');
   }
 }
 
