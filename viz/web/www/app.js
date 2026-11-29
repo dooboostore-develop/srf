@@ -769,6 +769,7 @@ function urdfWorkspace(pitch, q1 = 0, steps = 14) {
         const axisZ = Math.max(-1, Math.min(1, tip[2][0]));
         const toolPitch = -Math.asin(axisZ);
         if (Math.abs(toolPitch - desired) > 0.05) continue;
+        if (tip[2][3] < 0.02) continue;  // 바닥 아래/베이스에 박히는 점은 공간이 아니다
         points.push([tip[0][3], tip[1][3], tip[2][3]]);
       }
     }
