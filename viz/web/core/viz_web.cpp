@@ -28,6 +28,7 @@ std::vector<ContextLink::TopicSpec> default_forward_topics() {
       {"robot_description", Kind::String, QOS_LATCHED},
       {"map", Kind::Grid, QOS_LATCHED},
       {"map_markers", Kind::MapMarkers, QOS_LATCHED},
+      {"scheduler/status", Kind::String, QOS_LATCHED},  // scheduler 노드: 작업·돌고 있는 회차·기록
       {"global_costmap/costmap", Kind::Grid, QOS_LATCHED},
       {"local_costmap/costmap", Kind::Grid, QOS_LATCHED},
       {"plan", Kind::Path, QOS_LATCHED},

@@ -442,6 +442,21 @@ void register_default_web_rpc(WebRpc& rpc, Context& context) {
     return result;
   });
 
+  // 스케줄 (scheduler 노드): {"method":"add|update|remove|list|history|run|cancel","params":{...}} → 그 서비스의 JSON
+  rpc.add("scheduler/call", [&context](const Json& params, const WebRpc::Notify&) {
+    const std::string method = params["method"].as_string();
+    try {
+      const auto response = context.services().call<msgs::String, msgs::String>(
+          "scheduler/" + method, msgs::String{params["params"].is_object() ? params["params"].dump() : "{}"});
+      return Json::parse(response.data).value_or(Json(response.data));
+    } catch (const std::exception& error) {
+      Json result = Json::object();
+      result["ok"] = false;
+      result["error"] = std::string("scheduler 노드 없음: ") + error.what();
+      return result;
+    }
+  });
+
   rpc.add("map/load", [&context](const Json& params, const WebRpc::Notify&) {
     const std::string name = params["name"].as_string();
     const auto response = context.services().call<msgs::nav2::LoadMapRequest,
