@@ -1,4 +1,5 @@
 #include "srf/util/base64.hpp"
+#include "srf/util/hash.hpp"
 #include "srf/viz_web/websocket.hpp"
 
 #include <arpa/inet.h>
@@ -19,79 +20,6 @@ namespace srf::viz_web {
 namespace {
 
 constexpr std::size_t kMaxPayload = 4u * 1024u * 1024u;
-
-std::uint32_t rotate_left(std::uint32_t value, int bits) {
-  return (value << bits) | (value >> (32 - bits));
-}
-
-std::array<std::uint8_t, 20> sha1(const std::uint8_t* data, std::size_t size) {
-  std::uint32_t h[5] = {0x67452301u, 0xEFCDAB89u, 0x98BADCFEu, 0x10325476u, 0xC3D2E1F0u};
-  std::vector<std::uint8_t> message(data, data + size);
-  const std::uint64_t bit_length = static_cast<std::uint64_t>(size) * 8u;
-  message.push_back(0x80);
-  while ((message.size() % 64) != 56) {
-    message.push_back(0);
-  }
-  for (int index = 7; index >= 0; --index) {
-    message.push_back(static_cast<std::uint8_t>((bit_length >> (index * 8)) & 0xFFu));
-  }
-
-  for (std::size_t offset = 0; offset < message.size(); offset += 64) {
-    std::uint32_t w[80] = {};
-    for (int index = 0; index < 16; ++index) {
-      const std::size_t base = offset + static_cast<std::size_t>(index) * 4;
-      w[index] = (static_cast<std::uint32_t>(message[base]) << 24) |
-                 (static_cast<std::uint32_t>(message[base + 1]) << 16) |
-                 (static_cast<std::uint32_t>(message[base + 2]) << 8) |
-                 static_cast<std::uint32_t>(message[base + 3]);
-    }
-    for (int index = 16; index < 80; ++index) {
-      w[index] = rotate_left(w[index - 3] ^ w[index - 8] ^ w[index - 14] ^ w[index - 16], 1);
-    }
-    std::uint32_t a = h[0];
-    std::uint32_t b = h[1];
-    std::uint32_t c = h[2];
-    std::uint32_t d = h[3];
-    std::uint32_t e = h[4];
-    for (int index = 0; index < 80; ++index) {
-      std::uint32_t f = 0;
-      std::uint32_t k = 0;
-      if (index < 20) {
-        f = (b & c) | ((~b) & d);
-        k = 0x5A827999u;
-      } else if (index < 40) {
-        f = b ^ c ^ d;
-        k = 0x6ED9EBA1u;
-      } else if (index < 60) {
-        f = (b & c) | (b & d) | (c & d);
-        k = 0x8F1BBCDCu;
-      } else {
-        f = b ^ c ^ d;
-        k = 0xCA62C1D6u;
-      }
-      const std::uint32_t temp = rotate_left(a, 5) + f + e + k + w[index];
-      e = d;
-      d = c;
-      c = rotate_left(b, 30);
-      b = a;
-      a = temp;
-    }
-    h[0] += a;
-    h[1] += b;
-    h[2] += c;
-    h[3] += d;
-    h[4] += e;
-  }
-
-  std::array<std::uint8_t, 20> digest{};
-  for (int index = 0; index < 5; ++index) {
-    digest[static_cast<std::size_t>(index) * 4] = static_cast<std::uint8_t>((h[index] >> 24) & 0xFFu);
-    digest[static_cast<std::size_t>(index) * 4 + 1] = static_cast<std::uint8_t>((h[index] >> 16) & 0xFFu);
-    digest[static_cast<std::size_t>(index) * 4 + 2] = static_cast<std::uint8_t>((h[index] >> 8) & 0xFFu);
-    digest[static_cast<std::size_t>(index) * 4 + 3] = static_cast<std::uint8_t>(h[index] & 0xFFu);
-  }
-  return digest;
-}
 
 bool recv_exact(int fd, std::uint8_t* buffer, std::size_t size) {
   std::size_t offset = 0;
@@ -130,7 +58,7 @@ bool send_all(int fd, const std::uint8_t* data, std::size_t size) {
 
 std::string websocket_accept(const std::string& key) {
   const std::string magic = key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-  const auto digest = sha1(reinterpret_cast<const std::uint8_t*>(magic.data()), magic.size());
+  const auto digest = srf::hash::sha1(magic);  // RFC 6455 이 SHA-1 을 정했다
   return srf::base64::encode(digest.data(), digest.size());
 }
 
