@@ -445,33 +445,49 @@ function applyRotation(matrix, vector) {
 // URDF(turtlebot3_real)의 4축 체인을 joint_states로 순방향 계산한다.
 // link1 mount -> joint1(z) -> joint2(y) -> joint3(y) -> joint4(y) -> end.
 function armPoints() {
-  const message = state.latest.get('joint_states');
-  const values = new Map();
-  if (message && Array.isArray(message.names) && Array.isArray(message.positions)) {
-    for (let i = 0; i < message.names.length && i < message.positions.length; ++i) {
-      values.set(message.names[i], message.positions[i]);
+  // 예전 하드코딩 체인(x=0.048...)은 실제 URDF(base_link→link1=-0.092)와 달라
+  // Joint Axes가 링크에서 떠 보였다. URDF의 실제 관절 자식 링크 위치를 쓴다.
+  const model = urdfModel();
+  const transforms = urdfTransforms();
+  if (!model || !transforms) return [];
+  const points = [];
+  for (const name of ['joint1', 'joint2', 'joint3', 'joint4']) {
+    const joint = model.joints.find((item) => item.name === name);
+    const transform = joint && transforms.get(joint.child);
+    if (transform) {
+      points.push({ x: transform[0][3], y: transform[1][3], z: transform[2][3] });
     }
   }
-  const q = [values.get('joint1') || 0, values.get('joint2') || 0,
-             values.get('joint3') || 0, values.get('joint4') || 0];
-  const points = [];
-  let position = [0.047985, -0.00023, 0.130175];
-  let rotation = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  const advance = (offset) => {
-    const moved = applyRotation(rotation, offset);
-    position = [position[0] + moved[0], position[1] + moved[1], position[2] + moved[2]];
-    points.push({ x: position[0], y: position[1], z: position[2] });
-  };
-  advance([0.012, 0, 0]);
-  rotation = multiply(rotation, rotationZ(q[0]));
-  advance([0, 0, 0.0595]);
-  rotation = multiply(rotation, rotationY(q[1]));
-  advance([0.024, 0, 0.128]);
-  rotation = multiply(rotation, rotationY(q[2]));
-  advance([0.124, 0, 0]);
-  rotation = multiply(rotation, rotationY(q[3]));
-  advance([0.126, 0, 0]);
+  const tip = transforms.get('end_effector_link');
+  if (tip) {
+    points.push({ x: tip[0][3], y: tip[1][3], z: tip[2][3] });
+  }
   return points;
+}
+
+// 각 관절의 회전축을 base_link 좌표로 돌려준다.
+// (Joint Axes가 전역 XYZ를 그리면 TF와 어긋나 보인다.)
+function urdfJointAxes() {
+  const model = urdfModel();
+  const transforms = urdfTransforms();
+  if (!model || !transforms) return [];
+  const result = [];
+  for (const name of ['joint1', 'joint2', 'joint3', 'joint4']) {
+    const joint = model.joints.find((item) => item.name === name);
+    const transform = joint && transforms.get(joint.child);
+    if (!joint || !transform) continue;
+    const axis = joint.axis || [0, 0, 1];
+    result.push({
+      name,
+      point: { x: transform[0][3], y: transform[1][3], z: transform[2][3] },
+      axis: {
+        x: transform[0][0] * axis[0] + transform[0][1] * axis[1] + transform[0][2] * axis[2],
+        y: transform[1][0] * axis[0] + transform[1][1] * axis[1] + transform[1][2] * axis[2],
+        z: transform[2][0] * axis[0] + transform[2][1] * axis[1] + transform[2][2] * axis[2],
+      },
+    });
+  }
+  return result;
 }
 
 function mat4Identity() {
@@ -596,12 +612,17 @@ function urdfModel() {
   }
   const joints = [];
   for (const joint of document.getElementsByTagName('joint')) {
+    const parent = clean(joint.getElementsByTagName('parent')[0]?.getAttribute('link'));
+    const child = clean(joint.getElementsByTagName('child')[0]?.getAttribute('link'));
+    // ros2_control/<joint> 설정 블록에도 <joint name="joint1"> 가 있다.
+    // parent/child 가 없는 것은 URDF 관절이 아니므로 버린다. (관절 한계 오염 방지)
+    if (!parent || !child) continue;
     const mimicElement = joint.getElementsByTagName('mimic')[0];
     joints.push({
       name: clean(joint.getAttribute('name')),
       type: joint.getAttribute('type') || 'fixed',
-      parent: clean(joint.getElementsByTagName('parent')[0]?.getAttribute('link')),
-      child: clean(joint.getElementsByTagName('child')[0]?.getAttribute('link')),
+      parent,
+      child,
       origin: parseUrdfOrigin(joint),
       axis: parseUrdfVector(joint.getElementsByTagName('axis')[0]?.getAttribute('xyz'), [0, 0, 1]),
       lower: Number(joint.getElementsByTagName('limit')[0]?.getAttribute('lower') ?? -Math.PI),
@@ -734,6 +755,20 @@ function loadStlMesh(item) {
 }
 
 // 링크의 mesh visual/collision 을 base_link 기준 변환과 함께 모은다. 로딩 전/실패면 빈 배열.
+// joint1 회전축의 base_link 좌표 (URDF 고정 링크 오프셋 포함).
+// MoveIt 목표 yaw와 접근 가능 공간 평면을 IK와 같은 기준으로 맞춘다.
+function urdfArmOrigin() {
+  const fallback = { x: -0.08, y: 0.0, z: 0.108 };
+  const model = urdfModel();
+  if (!model) return fallback;
+  const joint1 = model.joints.find((joint) => joint.name === 'joint1');
+  if (!joint1 || !joint1.child) return fallback;
+  const transforms = urdfTransforms(new Map());
+  const transform = transforms && transforms.get(joint1.child);
+  if (!transform) return fallback;
+  return { x: transform[0][3], y: transform[1][3], z: transform[2][3] };
+}
+
 function urdfWorkspace(pitch, q1 = 0, steps = 14) {
   const model = urdfModel();
   if (!model) return [];
@@ -769,6 +804,10 @@ function urdfWorkspace(pitch, q1 = 0, steps = 14) {
         const axisZ = Math.max(-1, Math.min(1, tip[2][0]));
         const toolPitch = -Math.asin(axisZ);
         if (Math.abs(toolPitch - desired) > 0.05) continue;
+        // pitch_down은 asin이라 뒤집힌 자세(도구가 뒤를 봄)도 같은 값이 된다.
+        // 실제 목표는 도구 +x가 q1 반경 방향을 보는 해만 인정한다.
+        const forward = tip[0][0] * Math.cos(q1Value) + tip[1][0] * Math.sin(q1Value);
+        if (forward <= 0.05) continue;
         if (tip[2][3] < 0.02) continue;  // 바닥 아래/베이스에 박히는 점은 공간이 아니다
         points.push([tip[0][3], tip[1][3], tip[2][3]]);
       }
@@ -1422,10 +1461,12 @@ const host = {
   robotPose,
   lookup,
   armPoints,
+  urdfJointAxes,
   urdfBoxes,
   urdfPrimitives,
   urdfLinkFrames,
   urdfMeshItems,
+  urdfArmOrigin,
   urdfWorkspace,
   isArmLink,
   settings: state.settings,
@@ -2730,25 +2771,25 @@ function draw3dJointAxes() {
     y: transform.y + s * point.x + c * point.y,
     z: point.z,
   });
-  for (const point of armPoints()) {
+  context3d.lineWidth = 2;
+  for (const joint of urdfJointAxes()) {
+    const point = joint.point;
     const origin = project3d(toWorld(point).x, toWorld(point).y, point.z);
     if (!origin) continue;
-    const axes = [
-      [project3d(toWorld({ x: point.x + 0.06, y: point.y, z: point.z }).x,
-                 toWorld({ x: point.x + 0.06, y: point.y, z: point.z }).y, point.z), '#ff6b6b'],
-      [project3d(toWorld({ x: point.x, y: point.y + 0.06, z: point.z }).x,
-                 toWorld({ x: point.x, y: point.y + 0.06, z: point.z }).y, point.z), '#54d18c'],
-      [project3d(toWorld(point).x, toWorld(point).y, point.z + 0.06), '#6aa9ff'],
-    ];
-    context3d.lineWidth = 1.5;
-    for (const [end, color] of axes) {
-      if (!end) continue;
-      context3d.strokeStyle = color;
-      context3d.beginPath();
-      context3d.moveTo(origin.x, origin.y);
-      context3d.lineTo(end.x, end.y);
-      context3d.stroke();
-    }
+    const length = 0.05;
+    const endPoint = {
+      x: point.x + joint.axis.x * length,
+      y: point.y + joint.axis.y * length,
+      z: point.z + joint.axis.z * length,
+    };
+    const endWorld = toWorld(endPoint);
+    const end = project3d(endWorld.x, endWorld.y, endPoint.z);
+    if (!end) continue;
+    context3d.strokeStyle = '#ff7bd5';
+    context3d.beginPath();
+    context3d.moveTo(origin.x, origin.y);
+    context3d.lineTo(end.x, end.y);
+    context3d.stroke();
   }
 }
 
