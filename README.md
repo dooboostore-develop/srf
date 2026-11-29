@@ -6,7 +6,9 @@ SRF는 C++20으로 만든 로봇 프레임워크입니다. 노드, 토픽, 타�
 몇 안 되는 개념만으로 로봇 하나를 조립하고, 같은 코드를 시뮬레이터와 실기에서 그대로 돌립니다.
 코어는 C++ 표준 라이브러리만 씁니다.
 
-![시뮬레이터(왼쪽, 진실)와 뷰어(오른쪽, 로봇이 내보낸 토픽)](docs/vnc.png)
+![시뮬레이터(왼쪽, 진실)와 뷰어(오른쪽, 로봇이 내보낸 토픽)](documents/images/vnc.png)
+
+> **문서 → [`documents/`](documents/README.md)** — 엔진 개념 · [피어 통신](documents/peer-network.md) · 노드별 사용법 · 도구 · 시뮬레이터 · 뷰어 · 브리지 · 성능이 그림과 함께 한곳에 있습니다.
 
 ## 철학
 
@@ -66,7 +68,7 @@ ctest --test-dir build --output-on-failure
 # 브라우저: http://localhost:8080/
 ```
 
-![웹 뷰어: 지도/스캔/플러그인 패널](docs/web.png)
+![웹 뷰어: 지도/스캔/플러그인 패널](documents/images/web.png)
 
 ### 터미널 뷰어 (SSH에서도)
 
@@ -74,7 +76,7 @@ ctest --test-dir build --output-on-failure
 ./build/viz/tui/srf_viz_tui --robot 127.0.0.1:9000      # 1~9 탭 · 화살표/마우스 · q 종료
 ```
 
-탭은 전부 플러그인입니다: `topics`(토픽 목록 → 고른 토픽의 주기·크기·내용), `teleop`(w/a/s/d 주행), `log`(rosout, d/i/w/e로 거르기). [FTXUI](https://github.com/ArthurSonzogni/FTXUI)로 그리고, 설치된 FTXUI 6+가 없으면 빌드할 때 받아 옵니다. 플러그인 만들기는 [`viz/tui/README.md`](viz/tui/README.md).
+탭은 전부 플러그인입니다: `topics`(토픽 목록 → 고른 토픽의 주기·크기·내용), `teleop`(w/a/s/d 주행), `log`(rosout, d/i/w/e로 거르기). [FTXUI](https://github.com/ArthurSonzogni/FTXUI)로 그리고, 설치된 FTXUI 6+가 없으면 빌드할 때 받아 옵니다. 플러그인 만들기는 [`documents/viz/tui.md`](documents/viz/tui.md).
 
 ## 첫 노드
 
@@ -151,7 +153,7 @@ srf bag export run1.mcap --format csv -o out/            # 내보내기 (jsonl /
 srf bag report run1.mcap -o report.html                  # 요약 보고서
 ```
 
-자세한 것은 [`tools/srf/bag/README.md`](tools/srf/bag/README.md).
+자세한 것은 [`documents/tools/bag.md`](documents/tools/bag.md).
 
 ## 실행 모델
 
@@ -206,10 +208,13 @@ srf::App app(create_nodes, network);
 - latch 토픽은 깊이만큼 기억했다가 **나중에 붙은 피어에게 다시 보냅니다** (여러 발행자의 고정 변환 전부).
 - 서비스는 로컬에 없으면 원격 피어로 넘기고 `request_id`로 응답을 맞춥니다 (기본 5초 timeout). 액션과 파라미터 서비스도 같은 연결을 씁니다.
 - **버전 확인**: 연결하자마자 프로토콜 버전을 주고받고, 다르면 "상대 v1, 이쪽 v2 — 같은 srf 버전으로 빌드하라"처럼 분명하게 끊습니다 (조용히 잘못 해석하지 않음).
-- **토큰 인증 (선택)**: `network.token = "..."`을 양쪽에 같이 주면 같은 토큰을 가진 피어만 붙습니다. 비우면(기본) 인증 없이 붙습니다. SHA-256 챌린지-응답이라 토큰 자체는 네트워크로 나가지 않습니다. **통신 내용은 암호화하지 않습니다** (TLS 아님) — 우연히·함부로 붙는 것을 막는 접근 제어입니다.
+- **토큰 인증 (선택)**: `network.token = "..."`을 양쪽에 같이 주면 같은 토큰을 가진 피어만 붙습니다. 비우면(기본) 인증 없이 붙습니다. HMAC-SHA256 챌린지-응답(연결마다 새 nonce, 상수 시간 비교)이라 토큰 자체는 네트워크로 나가지 않습니다. **통신 내용은 암호화하지 않습니다** (TLS 아님) — 우연히·함부로 붙는 것을 막는 접근 제어입니다.
+- **로봇 무리 전체로 퍼진다**: 받은 토픽은 보낸 피어를 뺀 다른 피어에게 중계됩니다 (사슬·별 구성). 고리(A–B–C–A)로 붙어도 프레임마다 처음 발행자 ID·순번을 실어 **메시지마다 한 번씩만** 도착합니다. 서비스·액션은 직접 붙은 피어까지(한 홉).
 - **자동 발견**: 대기 중인 앱은 UDP 9099로 1초마다 이름·포트를 알립니다 (`announce = false`로 끔). `srf discover`로 목록을 보고 `--robot auto`로 하나뿐인 로봇에 붙습니다.
-- **큰 메시지와 명령**: WiFi처럼 느린 링크에서 카메라를 보내며 명령의 최악 지연을 줄이려면 두 조절값을 같이 켭니다: `fragment_threshold = 128 * 1024`(큰 프레임을 64 KiB 조각으로 나눠 작은 프레임과 번갈아 보냄) + `socket_send_buffer = 128 * 1024`(커널 송신 버퍼를 줄임). 100 Mbps 링크·카메라 10 fps에서 명령 왕복 p99가 87 ms → 30 ms가 되는 대신 중앙값은 0.15 ms → 19 ms가 됩니다. 조각만 켜면 이득 없이 큰 메시지 왕복만 느려져서(리눅스 1 MiB 1.7 → 2.5 ms) **기본값은 둘 다 꺼짐**입니다 ([측정](benchmarks/README.md#느린-링크에서-큰-메시지와-명령)).
-- 내 메시지 타입을 네트워크로 보내고 녹화하려면 `srf::net::register_topic_type<T>(kind, encode, decode)`로 한 번 등록합니다 ([예](tools/srf/bag/README.md#내-메시지-타입도-녹화하기)).
+- **큰 메시지와 명령**: WiFi처럼 느린 링크에서 카메라를 보내며 명령의 최악 지연을 줄이려면 두 조절값을 같이 켭니다: `fragment_threshold = 128 * 1024`(큰 프레임을 64 KiB 조각으로 나눠 작은 프레임과 번갈아 보냄) + `socket_send_buffer = 128 * 1024`(커널 송신 버퍼를 줄임). 100 Mbps 링크·카메라 10 fps에서 명령 왕복 p99가 87 ms → 30 ms가 되는 대신 중앙값은 0.15 ms → 19 ms가 됩니다. 조각만 켜면 이득 없이 큰 메시지 왕복만 느려져서(리눅스 1 MiB 1.7 → 2.5 ms) **기본값은 둘 다 꺼짐**입니다 ([측정](documents/benchmarks/README.md#느린-링크에서-큰-메시지와-명령)).
+- 내 메시지 타입을 네트워크로 보내고 녹화하려면 `srf::net::register_topic_type<T>(kind, encode, decode)`로 한 번 등록합니다 ([예](documents/tools/bag.md#내-메시지-타입도-녹화하기)).
+
+**어떻게 찾고, 붙고, 검증하고, 보내고, 퍼지는지** — 바이트 단위 메시지 구성과 그림까지: [**피어 통신 문서**](documents/peer-network.md).
 
 ## 지도 마커 · 구역 (map_marker)
 
@@ -223,7 +228,7 @@ ROS 2에서는 RViz Marker(그리기만)·Nav2 costmap filter(keepout·speed 마
 - **지도와 묶인다**: `maps/<지도>/markers.yaml` — `map_catalog`가 지도를 불러오면 마커도 불러오고, 지도를 저장하면 같이 저장하고, 내리거나 지우면 비운다. 지도를 불러온 뒤 고치면 **바로 그 지도 폴더에 자동 저장** (`autosave`, 기본 켜짐)
 - **웹 Viz** "지도 마커 · 구역" 패널: 지도를 클릭해 마커 찍기, 다각형·상자·구 구역 그리기, 정보 편집·삭제·지도에 저장. 2D·3D 화면에 같이 그리고, Displays에서 **Map markers / Map zones 레이어를 따로 켜고 끈다** (플러그인 오버레이는 `host.addOverlay({key, label, ...})`로 Displays 칸이 자동으로 생긴다)
 
-![지도 마커·구역 (웹 Viz)](docs/map_markers.png)
+![지도 마커·구역 (웹 Viz)](documents/images/map_markers.png)
 
 ```yaml
 # maps/<지도>/markers.yaml (손으로 써도 된다)
@@ -258,20 +263,22 @@ bool inside = srf::nodes::zone_contains(zone, x, y, z);       // 3D 판정 (z �
 
 ## 들어 있는 것
 
-| 디렉터리 | 내용 |
-|---|---|
-| `engine/` | 코어 `srf_core`: Node/Context, 토픽+QoS, 실행기, 타이머, 파라미터, 서비스, 액션, TF, URDF, 메시지, PeerNetwork, 기본 노드 |
-| `engine/.../nodes/` | 오도메트리, EKF, 로봇 상태 발행, 속도 다중화·스무딩, 충돌 감시, SLAM |
-| `engine/.../nodes/map/` | 지도: 서버·저장·카탈로그·파일(map_io), **지도 마커·구역(map_marker)** |
-| `engine/.../nodes/nav2/` | 내비게이션: costmap, 전역 계획기(Navfn, Theta*, Smac 2D/Hybrid), 지역 제어기(Pure Pursuit, DWB, MPPI, Rotation Shim), 행동 트리 내비게이터 |
-| `engine/.../control/` | 하드웨어 제어: 컨트롤러 매니저, 관절 상태 발행, 궤적·순방향·차동 구동 컨트롤러 |
-| `engine/.../nodes/moveit/` | 팔 동작 계획: 기구학, 데카르트/관절 공간 계획기, 실행 |
-| `simulator/` | 시뮬레이터 코어(월드, 로봇, 러너, 불변 스냅샷)와 Qt 진실 화면, 데모 앱 |
-| `viz/qt/` | Qt 뷰어: TF, URDF 메시, 지도/costmap, 스캔, 경로, 로그, 플러그인 패널, 원격 모드 |
-| `viz/web/` | 브라우저 뷰어: HTTP + WebSocket 게이트웨이(Qt 없음), JS 플러그인 패널, JSON RPC |
-| `viz/tui/` | 터미널 뷰어 (FTXUI, SSH에서도): 토픽·주행·로그 탭, C++ 플러그인 |
-| `tools/srf/` | `srf` 명령(`srf bag`, `srf topic`)과 녹화·재생 라이브러리 `srf::bag`(`tools/srf/bag/`: MCAP, Recorder, Player) |
-| `bridges/ros2/` | ROS 2 브리지 (선택, ROS 환경에서만 빌드): 앱 안에서 `srf::Extension`로, 또는 독립 프로세스로 SRF ↔ ROS 2 토픽을 잇는다 |
+| 디렉터리 | 내용 | 문서 |
+|---|---|---|
+| `engine/` | 코어 `srf_core`: Node/Context, 토픽+QoS, 실행기, 타이머, 파라미터, 서비스, 액션, TF, URDF, 메시지, PeerNetwork, 기본 노드 | [엔진 개념](documents/engine/README.md) · [피어 통신](documents/peer-network.md) |
+| `engine/.../nodes/` | 오도메트리, EKF, 로봇 상태 발행, 속도 다중화·스무딩, 충돌 감시, SLAM | [기본 노드](documents/engine/nodes/README.md) |
+| `engine/.../nodes/map/` | 지도: 서버·저장·카탈로그·파일(map_io), **지도 마커·구역(map_marker)** | [map_catalog](documents/engine/nodes/map_catalog.md) · [map_marker](documents/engine/nodes/map_marker.md) |
+| `engine/.../nodes/explore/` | 탐사: 프론티어를 따라 다니며 SLAM 지도 만들기 (`explore` 액션) | [frontier_explorer](documents/engine/nodes/frontier_explorer.md) |
+| `engine/.../nodes/scheduler/` | 스케줄: crontab 처럼 정해진 시각에 액션으로 일 보내기, `schedule.yaml` · 회차 로그로 영속 | [scheduler](documents/engine/nodes/scheduler.md) |
+| `engine/.../nodes/nav2/` | 내비게이션: costmap, 전역 계획기(Navfn, Theta*, Smac 2D/Hybrid), 지역 제어기(Pure Pursuit, DWB, MPPI, Rotation Shim), 행동 트리 내비게이터 | [내비게이션](documents/engine/nodes/nav2/README.md) |
+| `engine/.../control/` | 하드웨어 제어: 컨트롤러 매니저, 관절 상태 발행, 궤적·순방향·차동 구동 컨트롤러 | [하드웨어 제어](documents/engine/control/README.md) |
+| `engine/.../nodes/moveit/` | 팔 동작 계획: 기구학, 데카르트/관절 공간 계획기, 실행 | [팔 계획](documents/engine/nodes/moveit/README.md) |
+| `simulator/` | 시뮬레이터 코어(월드, 로봇, 러너, 불변 스냅샷)와 Qt 진실 화면, 데모 앱 | [시뮬레이터](documents/simulator/README.md) |
+| `viz/qt/` | Qt 뷰어: TF, URDF 메시, 지도/costmap, 스캔, 경로, 로그, 플러그인 패널, 원격 모드 | [Qt 뷰어](documents/viz/qt.md) |
+| `viz/web/` | 브라우저 뷰어: HTTP + WebSocket 게이트웨이(Qt 없음), JS 플러그인 패널, JSON RPC | [웹 뷰어](documents/viz/web.md) |
+| `viz/tui/` | 터미널 뷰어 (FTXUI, SSH에서도): 토픽·주행·로그 탭, C++ 플러그인 | [터미널 뷰어](documents/viz/tui.md) |
+| `tools/srf/` | `srf` 명령(`srf bag`, `srf topic`)과 녹화·재생 라이브러리 `srf::bag`(`tools/srf/bag/`: MCAP, Recorder, Player) | [srf 명령](documents/tools/srf-cli.md) · [녹화·재생](documents/tools/bag.md) |
+| `bridges/ros2/` | ROS 2 브리지 (선택, ROS 환경에서만 빌드): 앱 안에서 `srf::Extension`로, 또는 독립 프로세스로 SRF ↔ ROS 2 토픽을 잇는다 | [ROS 2 브리지](documents/bridges/ros2.md) |
 
 ### 확장 (Extension) — 브리지, 녹화
 
@@ -283,8 +290,8 @@ srf::App app(create_nodes, options,
                              std::make_unique<srf::bag::Recorder>(bag)));    // 녹화
 ```
 
-- ROS 2 브리지: [`bridges/ros2/`](bridges/ros2/README.md)
-- 녹화·재생(bag): [`tools/srf/bag/`](tools/srf/bag/README.md)
+- ROS 2 브리지: [`documents/bridges/ros2.md`](documents/bridges/ros2.md)
+- 녹화·재생(bag): [`documents/tools/bag.md`](documents/tools/bag.md)
 
 ### 확장하기
 
@@ -314,7 +321,7 @@ Qt 뷰어 패널은 `VizPluginRegistry`, 웹 패널은 `VizWebPluginRegistry` + 
 | 서비스 호출 왕복 | 70 us | 154 us | **2.2× 빠름** |
 | 100 Hz 타이머 주기 오차 | 166 us | 742 us | **4.5× 정확** |
 
-전체 표, 측정 방법, 읽을 때 주의할 점(Docker on macOS 수치, ROS 2 기본 설정 등)은 [`benchmarks/README.md`](benchmarks/README.md)에 있습니다. 직접 다시 재려면:
+전체 표, 측정 방법, 읽을 때 주의할 점(Docker on macOS 수치, ROS 2 기본 설정 등)은 [`documents/benchmarks/README.md`](documents/benchmarks/README.md)에 있습니다. 직접 다시 재려면:
 
 ```bash
 ./benchmarks/compare.sh          # SRF vs ROS 2 (ros:lyrical 컨테이너)
@@ -334,7 +341,7 @@ SRF_STRESS=1 SRF_TEST_FILTER=concurrency ./build/engine/srf_core_tests   # 동�
 ## 다음
 
 - [ ] 진단 집계(Diagnostic updater/aggregator)
-- [ ] 네트워크: 인증/암호화, 다중 클라이언트 심화
+- [ ] 네트워크: 암호화 (토큰 인증·전체 중계·고리 중복 제거는 됨)
 - [ ] 뷰어: 목표 자세 지정, 초기 위치 추정, 지도 편집
 
 ## 라이선스

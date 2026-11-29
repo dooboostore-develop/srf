@@ -10,6 +10,19 @@ srf bag play run1.mcap --robot 127.0.0.1:9000 --rate 2      # 재생
 
 로봇 코드는 바꿀 필요가 없습니다. 로봇 앱이 PeerNetwork로 대기(`--port 9000`)만 하면 됩니다.
 
+> `srf` 의 다른 하위 명령(`topic`, `service`, `discover`)과 공통 옵션은 [srf-cli.md](srf-cli.md)에 있습니다.
+
+```mermaid
+flowchart LR
+  R["로봇 SRF 앱"] -- "PeerNetwork" --> REC["srf bag record"]
+  REC --> F[("run1.mcap<br/>(MCAP 표준)")]
+  F --> INFO["srf bag info / report"]
+  F --> EXP["srf bag export<br/>jsonl · csv · foxglove"]
+  F --> PLAY["srf bag play"]
+  PLAY -- "원래 시각 간격·QoS" --> R2["로봇 / 시뮬레이터 / 알고리즘"]
+  EXP --> FG["Foxglove · pandas …"]
+```
+
 ## `srf` 명령 설치
 
 `srf`는 실행 파일 하나이고 `bag`, `topic`은 그 하위 명령입니다 (`ros2 bag`, `ros2 topic`과 같은 모양). srf를 빌드하면 함께 나옵니다.
@@ -51,7 +64,7 @@ tools/srf/bag/
 | `srf bag export FILE... --format foxglove -o fg.mcap` | JSON 메시지로 된 MCAP — Foxglove에서 그래프 |
 | `srf bag report FILE... -o report.html` | 요약 보고서 한 장: 토픽 표·초당 메시지 그래프·끊김·경고/오류 로그·odom 궤적 |
 
-공통 옵션 `--robot HOST:PORT` (기본: 환경 변수 `SRF_ROBOT`, 없으면 `127.0.0.1:9000`).
+공통 옵션 `--robot HOST:PORT` (기본: 환경 변수 `SRF_ROBOT`, 없으면 `127.0.0.1:9000`, `auto` = 자동 발견), `--token TOKEN` (기본: `SRF_TOKEN`). 녹화 파일은 `-o` 대신 `--output` 으로도 줄 수 있습니다. `export`·`report` 도 `-o`/`--output` 둘 다 받습니다.
 
 실시간으로 볼 때는 같은 도구의 `topic` 명령을 씁니다:
 
@@ -139,7 +152,22 @@ srf::net::register_topic_type<BatteryState>(
 
 `srf_perf`의 `intra.publish_deliver_recording`: 녹화를 켜면 발행→전달이 메시지당 약 120~150 ns 늘고(맥, 같은 메시지 객체를 100만 번 발행하는 최악 조건), 초당 약 400만 개를 녹화하면서 버린 것은 0이었습니다. 로봇 토픽 주기(수십~수백 Hz)에서는 무시할 수준입니다.
 
-## 아직 없는 것
+## 주의 · 아직 없는 것
 
 - 액션 이벤트 녹화 (액션마다 코덱이 달라 지금은 `unsupported`로 센다)
 - 색인(Chunk Index/Message Index) — 큰 파일에서 특정 시점으로 바로 가는 재생
+- 원격 녹화(`srf bag record --robot`)는 WiFi가 끊긴 동안은 못 담습니다 — 빠짐없이 담아야 하면 앱 안 `Recorder`를 씁니다.
+
+## 관련 문서
+
+- [srf 명령 전체](srf-cli.md)
+- [피어 네트워크](../peer-network.md) — 원격 녹화가 붙는 방법
+- [엔진 개념](../engine/README.md) — QoS(latched, KEEP_ALL), Extension
+- [성능 측정](../benchmarks/README.md) — `intra.publish_deliver_recording`
+
+## 소스 위치
+
+- `tools/srf/bag/include/srf/bag/` — `mcap.hpp`, `recorder.hpp`, `player.hpp`
+- `tools/srf/bag/src/` — 구현
+- `tools/srf/bag/{record,play,info,export,report,summary}.cpp` — `srf bag` 하위 명령
+- `tools/srf/bag/tests/test_bag.cpp`
