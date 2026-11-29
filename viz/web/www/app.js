@@ -564,7 +564,15 @@ function parseUrdfGeometry(element) {
   if (sphere) {
     return { type: 'sphere', radius: Number(sphere.getAttribute('radius') || 0.01) };
   }
-  return { type: 'mesh' };
+  const mesh = geometry.getElementsByTagName('mesh')[0];
+  if (mesh) {
+    return {
+      type: 'mesh',
+      filename: mesh.getAttribute('filename') || '',
+      scale: parseUrdfVector(mesh.getAttribute('scale'), [1, 1, 1]),
+    };
+  }
+  return { type: 'none' };
 }
 
 function urdfModel() {
@@ -654,6 +662,95 @@ function urdfLinkFrames() {
     frames.push({ name, point: mat4Apply(transform, [0, 0, 0]) });
   }
   return frames;
+}
+
+// URDF mesh(STL) 로더. Qt viz 의 load_mesh 와 같은 방식:
+//   binary STL → 12mm 격자로 정점/삼각형 단순화 → 캐시. (팔 81k → 약 2.4k triangles)
+const stlCache = new Map();
+
+function packageMeshUrl(filename) {
+  const match = /^package:\/\/([^/]+)\/(.+)$/.exec(filename || '');
+  if (!match) return '';
+  const rest = match[2];
+  const index = rest.indexOf('meshes/');
+  return index >= 0 ? `/meshes/${rest.slice(index + 'meshes/'.length)}` : `/${rest}`;
+}
+
+function parseStl(buffer, scale) {
+  if (!buffer || buffer.byteLength < 84) return [];
+  const view = new DataView(buffer);
+  const count = view.getUint32(80, true);
+  if (count === 0 || count > 500000 || 84 + count * 50 > buffer.byteLength) return [];
+  const grid = 0.012;  // 12mm — Qt loader 와 같은 단순화
+  const points = new Map();
+  const seen = new Set();
+  const triangles = [];
+  for (let i = 0; i < count; ++i) {
+    const offset = 84 + i * 50;
+    const keys = [];
+    for (let vertex = 0; vertex < 3; ++vertex) {
+      const x = view.getFloat32(offset + 12 + vertex * 12, true) * (scale?.[0] ?? 1);
+      const y = view.getFloat32(offset + 16 + vertex * 12, true) * (scale?.[1] ?? 1);
+      const z = view.getFloat32(offset + 20 + vertex * 12, true) * (scale?.[2] ?? 1);
+      const key = `${Math.round(x / grid)},${Math.round(y / grid)},${Math.round(z / grid)}`;
+      keys.push(key);
+      if (!points.has(key)) {
+        const [ix, iy, iz] = key.split(',').map(Number);
+        points.set(key, [ix * grid, iy * grid, iz * grid]);
+      }
+    }
+    if (keys[0] === keys[1] || keys[1] === keys[2] || keys[0] === keys[2]) continue;
+    const triangleKey = keys.slice().sort().join('|');
+    if (seen.has(triangleKey)) continue;
+    seen.add(triangleKey);
+    triangles.push([points.get(keys[0]), points.get(keys[1]), points.get(keys[2])]);
+  }
+  return triangles;
+}
+
+function loadStlMesh(item) {
+  const url = packageMeshUrl(item.filename);
+  if (!url) return null;
+  const key = `${url}|${(item.scale || [1, 1, 1]).join(',')}`;
+  let entry = stlCache.get(key);
+  if (!entry) {
+    entry = { triangles: [], loading: true };
+    stlCache.set(key, entry);
+    fetch(url)
+      .then((response) => {
+        if (!response.ok) throw new Error(String(response.status));
+        return response.arrayBuffer();
+      })
+      .then((buffer) => { entry.triangles = parseStl(buffer, item.scale); entry.loading = false; })
+      .catch(() => { entry.loading = false; });
+  }
+  return entry;
+}
+
+// 링크의 mesh visual/collision 을 base_link 기준 변환과 함께 모은다. 로딩 전/실패면 빈 배열.
+function urdfMeshItems(filter, useVisual = true) {
+  const model = urdfModel();
+  const transforms = urdfTransforms();
+  if (!model || !transforms) return [];
+  const items = [];
+  for (const [name, link] of model.links) {
+    if (filter && !filter(name)) continue;
+    const linkTransform = transforms.get(name);
+    if (!linkTransform) continue;
+    const source = useVisual ? link.visuals : link.collisions;
+    for (const item of source) {
+      if (item.type !== 'mesh' || !item.filename) continue;
+      const entry = loadStlMesh(item);
+      if (!entry || entry.triangles.length === 0) continue;
+      const transform = mat4Multiply(
+          linkTransform,
+          mat4Multiply(
+              mat4Translate(item.origin.xyz[0], item.origin.xyz[1], item.origin.xyz[2]),
+              mat4Rpy(item.origin.rpy[0], item.origin.rpy[1], item.origin.rpy[2])));
+      items.push({ name, transform, triangles: entry.triangles });
+    }
+  }
+  return items;
 }
 
 function urdfPrimitives(filter, useVisual = false) {
@@ -2319,6 +2416,59 @@ function draw3dPrimitive(primitive, transform) {
   }
 }
 
+function draw3dMesh(items, transform, options = {}) {
+  const c = Math.cos(transform.yaw);
+  const s = Math.sin(transform.yaw);
+  const light = [0.35, -0.45, 0.82];
+  const color = options.color || [185, 195, 210];
+  const alpha = options.alpha ?? 0.96;
+  const faces = [];
+  for (const item of items) {
+    for (const triangle of item.triangles) {
+      const world = [];
+      let ok = true;
+      for (const vertex of triangle) {
+        const local = mat4Apply(item.transform, vertex);
+        const x = transform.x + c * local[0] - s * local[1];
+        const y = transform.y + s * local[0] + c * local[1];
+        const projected = project3d(x, y, local[2]);
+        if (!projected) { ok = false; break; }
+        world.push({ x, y, z: local[2], projected });
+      }
+      if (!ok) continue;
+      const ux = world[1].x - world[0].x;
+      const uy = world[1].y - world[0].y;
+      const uz = world[1].z - world[0].z;
+      const vx = world[2].x - world[0].x;
+      const vy = world[2].y - world[0].y;
+      const vz = world[2].z - world[0].z;
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      const length = Math.hypot(nx, ny, nz) || 1;
+      const dot = (nx / length) * light[0] + (ny / length) * light[1] + (nz / length) * light[2];
+      const shade = 0.5 + 0.5 * Math.min(1, Math.abs(dot));
+      const area = (world[1].projected.x - world[0].projected.x) * (world[2].projected.y - world[0].projected.y) -
+                   (world[2].projected.x - world[0].projected.x) * (world[1].projected.y - world[0].projected.y);
+      if (Math.abs(area) < 0.08) continue;
+      const depth = (world[0].projected.depth + world[1].projected.depth + world[2].projected.depth) / 3;
+      faces.push({ depth, shade, points: [world[0].projected, world[1].projected, world[2].projected] });
+    }
+  }
+  faces.sort((a, b) => b.depth - a.depth);
+  const [r, g, b] = color;
+  context3d.lineJoin = 'round';
+  for (const face of faces) {
+    context3d.fillStyle = `rgba(${Math.round(r * face.shade)},${Math.round(g * face.shade)},${Math.round(b * face.shade)},${alpha})`;
+    context3d.beginPath();
+    context3d.moveTo(face.points[0].x, face.points[0].y);
+    context3d.lineTo(face.points[1].x, face.points[1].y);
+    context3d.lineTo(face.points[2].x, face.points[2].y);
+    context3d.closePath();
+    context3d.fill();
+  }
+}
+
 function draw3dRobot() {
   if (!state.settings.robot) return;
   const pose = robotPose();
@@ -2334,9 +2484,12 @@ function draw3dRobot() {
         draw3dPrimitive(primitive, transform);
       }
     }
-    // 팔은 URDF visual(얇은 박스)로 그린다. visual이 없을 때만 스틱으로 대체.
-    const armPrimitives = urdfPrimitives(isArmLink, true);
-    if (armPrimitives.length > 0) {
+    // 팔 visual: URDF STL mesh. 로딩 전/실패면 기존 primitive/스틱으로 대체.
+    const armMeshes = urdfMeshItems(isArmLink, true);
+    const armPrimitives = armMeshes.length === 0 ? urdfPrimitives(isArmLink, true) : [];
+    if (armMeshes.length > 0) {
+      draw3dMesh(armMeshes, transform);
+    } else if (armPrimitives.length > 0) {
       for (const primitive of armPrimitives) draw3dPrimitive(primitive, transform);
     } else {
       const points = [];
@@ -2362,8 +2515,14 @@ function draw3dRobot() {
     }
   }
   if (state.settings.urdf_collision) {
-    for (const primitive of urdfPrimitives(isArmLink, false)) {
+    // base + arm collision primitive 전부
+    for (const primitive of urdfPrimitives(null, false)) {
       draw3dPrimitive(primitive, transform);
+    }
+    // mesh collision 은 반투명 빨강으로 겹쳐 보여준다
+    const collisionMeshes = urdfMeshItems(null, false);
+    if (collisionMeshes.length > 0) {
+      draw3dMesh(collisionMeshes, transform, { color: [255, 107, 107], alpha: 0.30 });
     }
   }
 }
