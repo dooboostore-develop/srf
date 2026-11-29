@@ -1559,6 +1559,12 @@ function resizeCanvas() {
 }
 window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
+// 사이드 패널 스플리터로 stage 폭이 바뀌면 window resize 가 오지 않는다.
+// 캔버스 백킹 스토어를 그대로 두면 CSS 가 늘려/줄여서 화면이 찌그러진다.
+if (typeof ResizeObserver !== 'undefined') {
+  const stageElement = $('stage');
+  if (stageElement) new ResizeObserver(() => resizeCanvas()).observe(stageElement);
+}
 buildViewTools();
 activateView('map');
 
