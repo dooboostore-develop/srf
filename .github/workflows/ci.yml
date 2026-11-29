@@ -20,7 +20,7 @@ jobs:
 
   macos:
     name: macos (clang)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - run: brew install ninja zstd
@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sanitize: [thread, "address,undefined"]
+        sanitize: ["address,undefined"]
     steps:
       - uses: actions/checkout@v4
       - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ cmake ninja-build clang libzstd-dev
@@ -46,8 +46,25 @@ jobs:
       - run: cmake --build build --target srf_core_tests srf_bag_tests
       - run: ./build/engine/srf_core_tests && ./build/tools/srf/bag/srf_bag_tests
         env:
-          TSAN_OPTIONS: halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+
+  thread-sanitizer:
+    name: sanitizer (thread)
+    # Ubuntu 26.04 images default vm.mmap_rnd_bits=32; ThreadSanitizer cannot
+    # disable ASLR inside a container. Use a host runner and lower it to 28.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y g++ cmake ninja-build clang libzstd-dev
+      - run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_CXX_COMPILER=clang++ -DSRF_SANITIZE=thread
+          -DSRF_BUILD_VIZ=OFF -DSRF_BUILD_VIZ_WEB=OFF -DSRF_BUILD_VIZ_TUI=OFF -DSRF_BUILD_EXAMPLES=OFF -DSRF_BUILD_BENCH=OFF
+      - run: cmake --build build --target srf_core_tests srf_bag_tests
+      - run: ./build/engine/srf_core_tests && ./build/tools/srf/bag/srf_bag_tests
+        env:
+          TSAN_OPTIONS: halt_on_error=1
 
   ros2-bridge:
     name: ros2 bridge (lyrical)
