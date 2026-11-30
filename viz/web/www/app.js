@@ -2489,7 +2489,7 @@ function draw3dPrimitive(primitive, transform) {
     }
     context3d.stroke();
     context3d.fillStyle = isArmLink(primitive.name)
-      ? 'rgba(150, 165, 185, 0.14)' : 'rgba(190, 170, 110, 0.22)';
+      ? 'rgba(150, 165, 185, 1.0)' : 'rgba(190, 170, 110, 1.0)';  // 3D는 불투명
     // 8개 코너를 그대로 채우면 자기교차 다각형이 된다. 위쪽 면(1,3,7,5)만 채운다.
     context3d.beginPath();
     context3d.moveTo(projected[1].x, projected[1].y);
@@ -2520,7 +2520,7 @@ function draw3dPrimitive(primitive, transform) {
       context3d.moveTo(top[i].x, top[i].y); context3d.lineTo(bottom[i].x, bottom[i].y);
     }
     context3d.stroke();
-    context3d.fillStyle = 'rgba(190, 170, 110, 0.20)';
+    context3d.fillStyle = 'rgba(190, 170, 110, 1.0)';  // 3D는 불투명
     context3d.beginPath();
     context3d.moveTo(top[0].x, top[0].y);
     for (const point of top.slice(1)) context3d.lineTo(point.x, point.y);
@@ -2544,7 +2544,7 @@ function draw3dMesh(items, transform, options = {}) {
   const s = Math.sin(transform.yaw);
   const light = [0.35, -0.45, 0.82];
   const color = options.color || [185, 195, 210];
-  const alpha = options.alpha ?? 0.96;
+  const alpha = options.alpha ?? 1.0;  // 3D 뷰는 불투명 (겹친 부분이 비쳐 보이지 않게)
   const faces = [];
   for (const item of items) {
     for (const triangle of item.triangles) {
