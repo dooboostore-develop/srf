@@ -1,5 +1,7 @@
 #include "srf/simulator/runner.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -26,6 +28,19 @@ void SimulationRunner::post(std::function<void(World&)> task) {
   }
   std::lock_guard<std::mutex> lock(mutex_);
   posted_.push_back(std::move(task));
+}
+
+void SimulationRunner::set_speed(double speed) {
+  constexpr double kMaxSpeed = 100.0;
+  if (!std::isfinite(speed) || speed < 0.0) {
+    speed = 0.0;
+  }
+  speed = std::min(speed, kMaxSpeed);
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    speed_.store(speed, std::memory_order_relaxed);
+  }
+  wake_.notify_all();  // 자고 있으면 새 배속으로 바로 다시 계산한다
 }
 
 void SimulationRunner::step_once() {
@@ -72,22 +87,36 @@ void SimulationRunner::stop() {
 }
 
 void SimulationRunner::loop() {
-  auto next = std::chrono::steady_clock::now();
+  using Clock = std::chrono::steady_clock;
+  auto next = Clock::now();
   std::unique_lock<std::mutex> lock(mutex_);
   while (!stop_) {
+    const double speed = speed_.load(std::memory_order_relaxed);
+    if (speed <= 0.0) {
+      // 일시정지: 월드를 멈추고, 배속이 0 이 아니게 바뀔 때까지 기다린다.
+      next = Clock::now();
+      wake_.wait(lock, [this, speed] {
+        return stop_ || speed_.load(std::memory_order_relaxed) != speed;
+      });
+      continue;
+    }
     lock.unlock();
     step_once();
-    next += std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(dt_));
+    next += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(dt_ / speed));
     lock.lock();
     if (stop_) {
       break;
     }
-    if (wake_.wait_until(lock, next, [this] { return stop_; })) {
+    wake_.wait_until(lock, next, [this, speed] {
+      return stop_ || speed_.load(std::memory_order_relaxed) != speed;
+    });
+    if (stop_) {
       break;
     }
-    const auto now = std::chrono::steady_clock::now();
-    if (now - next > std::chrono::milliseconds(250)) {
-      next = now;  // 너무 밀렸다: 따라잡지 않고 버린다
+    if (speed_.load(std::memory_order_relaxed) != speed) {
+      next = Clock::now();  // 배속이 바뀌었다: 새 주기로 다시 맞춘다
+    } else if (Clock::now() - next > std::chrono::milliseconds(250)) {
+      next = Clock::now();  // 너무 밀렸다: 따라잡지 않고 버린다
     }
   }
 }
