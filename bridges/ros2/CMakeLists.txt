@@ -54,6 +54,20 @@ endif()
 add_executable(srf_ros2_bridge_node src/bridge_node.cpp)
 target_link_libraries(srf_ros2_bridge_node PRIVATE srf_ros2_bridge)
 
+# srf bag(MCAP, SRF 인코딩) → ROS 2 bag(CDR) 변환기. rosbag2_cpp 가 있을 때만.
+find_package(rosbag2_cpp QUIET)
+if(rosbag2_cpp_FOUND)
+  if(NOT TARGET srf::bag)
+    add_subdirectory(${SRF_ROOT}/tools/srf/bag srf_bag)
+  endif()
+  add_executable(srf_bag_to_ros2 src/bag_to_ros2.cpp)
+  target_include_directories(srf_bag_to_ros2 PRIVATE src)
+  target_link_libraries(srf_bag_to_ros2 PRIVATE srf_ros2_bridge srf::bag rosbag2_cpp::rosbag2_cpp)
+  install(TARGETS srf_bag_to_ros2 DESTINATION lib/${PROJECT_NAME})
+else()
+  message(STATUS "srf_ros2_bridge: rosbag2_cpp 없음 — srf_bag_to_ros2 없이 빌드")
+endif()
+
 install(TARGETS srf_ros2_bridge_node DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)

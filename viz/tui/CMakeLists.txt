@@ -28,6 +28,7 @@ add_library(srf_viz_tui_plugins STATIC
   plugins/topics_plugin.cpp
   plugins/teleop_plugin.cpp
   plugins/log_plugin.cpp
+  plugins/resources_plugin.cpp
   plugins/registry.cpp)
 add_library(srf::viz_tui_plugins ALIAS srf_viz_tui_plugins)
 target_link_libraries(srf_viz_tui_plugins PUBLIC srf::viz_tui)

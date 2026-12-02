@@ -145,6 +145,11 @@ struct CsvFile {
 int bag_export(const Args& args) {
   const std::string format = args.get("--format", "jsonl");
   const std::string output = args.get("-o", args.get("--output"));
+  if (format == "ros2") {
+    std::fprintf(stderr, "ROS 2 bag(ros2 bag play 용) 변환은 ROS 환경의 bridges/ros2 가 만드는 srf_bag_to_ros2 를 쓴다:\n"
+                         "  srf_bag_to_ros2 FILE.mcap... -o OUT_BAG_DIR [--topics a,b]\n");
+    return 2;
+  }
   if (args.positional().empty() || output.empty() || (format != "jsonl" && format != "csv" && format != "foxglove")) {
     std::fprintf(stderr,
                  "usage: srf bag export FILE... --format jsonl|csv|foxglove -o OUT [--topics a,b]\n"

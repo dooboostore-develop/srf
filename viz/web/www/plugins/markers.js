@@ -44,6 +44,11 @@ export function init(host) {
   let data = { markers: [], zones: [] };
   let draft = [];      // 그리는 중인 점들
   let selected = '';   // 선택한 이름
+  // 지도에 그릴지: 끈 항목의 키('z:이름' 구역 · 'm:이름' 마커). 브라우저에 기억한다.
+  const HIDDEN_KEY = 'srf.markers.hidden';
+  let hidden = new Set();
+  try { hidden = new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]')); } catch { /* 저장소 없음 */ }
+  const saveHidden = () => { try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch { /* 저장소 없음 */ } };
 
   const toolRow = row(body, '도구');
   toolRow.textContent = '';
@@ -165,8 +170,38 @@ export function init(host) {
 
   function renderList() {
     list.textContent = '';
+    // 전체 선택: 모두 켜짐 / 모두 꺼짐 / 일부 (중간 표시)
+    const all = [...data.zones.map((z) => `z:${z.name}`), ...data.markers.map((m) => `m:${m.name}`)];
+    if (all.length) {
+      const shown = all.filter((key) => !hidden.has(key)).length;
+      const head = element('div', 'marker-item');
+      const master = document.createElement('input');
+      master.type = 'checkbox';
+      master.checked = shown === all.length;
+      master.indeterminate = shown > 0 && shown < all.length;
+      master.title = '전체 켜기/끄기';
+      master.addEventListener('change', () => {
+        for (const key of all) (master.checked ? hidden.delete(key) : hidden.add(key));
+        saveHidden();
+        renderList();
+      });
+      head.append(master, element('span', 'muted', `  지도에 표시 ${shown}/${all.length}  (전체 켜기/끄기)`));
+      list.append(head);
+    }
     const add = (item, isZone) => {
       const line = element('div', `marker-item${item.name === selected ? ' selected' : ''}`);
+      const key = `${isZone ? 'z' : 'm'}:${item.name}`;
+      const toggle = document.createElement('input');
+      toggle.type = 'checkbox';
+      toggle.checked = !hidden.has(key);
+      toggle.title = '지도에 표시';
+      toggle.addEventListener('click', (event) => event.stopPropagation());  // 줄 선택과 구분
+      toggle.addEventListener('change', () => {
+        if (toggle.checked) hidden.delete(key); else hidden.add(key);
+        saveHidden();
+        renderList();
+      });
+      line.append(toggle, document.createTextNode(' '));
       const badge = element('span', 'marker-badge', isZone ? item.shape : '●');
       badge.style.color = colorOf(item.kind, 1);
       const label = element('span', '', ` ${item.name}  ·  ${item.kind}${item.persistent ? '' : '  (일시)'}`);
@@ -192,6 +227,7 @@ export function init(host) {
     label: 'Map zones (구역)',
     draw2d(ctx, { worldToScreen, scale }) {
       for (const zone of data.zones) {
+        if (hidden.has(`z:${zone.name}`)) continue;
         const points = footprint(zone).map((p) => worldToScreen(p.x, p.y));
         if (points.length < 3) continue;
         ctx.beginPath();
@@ -223,6 +259,7 @@ export function init(host) {
         ctx.stroke();
       };
       for (const zone of data.zones) {
+        if (hidden.has(`z:${zone.name}`)) continue;
         ctx.strokeStyle = colorOf(zone.kind, 0.9);
         ctx.lineWidth = 1.2;
         if (zone.shape === 'sphere') {  // 수평·수직 원 세 개
@@ -267,6 +304,7 @@ export function init(host) {
     label: 'Map markers (마커)',
     draw2d(ctx, { worldToScreen, scale }) {
       for (const marker of data.markers) {
+        if (hidden.has(`m:${marker.name}`)) continue;
         const p = worldToScreen(marker.pose.position.x, marker.pose.position.y);
         const yaw = yawOf(marker.pose.orientation);
         const radius = Math.max(5, (marker.scale?.x || 0) * scale / 2);
@@ -298,6 +336,7 @@ export function init(host) {
         ctx.stroke();
       };
       for (const marker of data.markers) {
+        if (hidden.has(`m:${marker.name}`)) continue;
         const p = marker.pose.position;
         ctx.strokeStyle = colorOf(marker.kind, 1);
         ctx.lineWidth = 1.5;

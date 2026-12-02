@@ -64,6 +64,7 @@ class World {
   World& operator=(const World&) = delete;
 
   void add_wall(const Wall& wall);
+  void truncate_walls(std::size_t count) { if (walls_.size() > count) walls_.resize(count); }  // 앞에서 count 개만 남긴다 (움직이는 장애물을 다시 놓을 때)
   WorldObject* add(std::unique_ptr<WorldObject> object, std::optional<msgs::Pose2D> pose = std::nullopt);
 
   void step(double dt);

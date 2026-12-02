@@ -15,7 +15,7 @@ int main(int argc, char** argv) {
   srf::viz::VizCliDefaults defaults;
   defaults.fixed_frame = "odom";
   defaults.tab = "3d";
-  defaults.plugins = "slam,navigation";
+  defaults.plugins = "slam,navigation,resources";
 
   srf::viz::VizOptions options;
   bool help = false;

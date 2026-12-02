@@ -66,6 +66,26 @@ tools/srf/bag/
 
 공통 옵션 `--robot HOST:PORT` (기본: 환경 변수 `SRF_ROBOT`, 없으면 `127.0.0.1:9000`, `auto` = 자동 발견), `--token TOKEN` (기본: `SRF_TOKEN`). 녹화 파일은 `-o` 대신 `--output` 으로도 줄 수 있습니다. `export`·`report` 도 `-o`/`--output` 둘 다 받습니다.
 
+## ROS 2 에서 쓰기 — `srf_bag_to_ros2`
+
+srf bag 은 MCAP 이지만 메시지가 SRF 인코딩이라 `ros2 bag play` 가 바로 읽지 못한다. ROS 환경에서 빌드하는 `bridges/ros2` 패키지의 `srf_bag_to_ros2` 가 두 가지를 해 준다.
+
+```bash
+# 1) 저장된 파일 → ROS 2 bag (rosbag2, mcap, cdr). 이후 ros2 bag play / info 를 그대로 쓴다
+srf_bag_to_ros2 run1.mcap [run1_1.mcap ...] -o run1_ros2 [--topics imu,odom]
+ros2 bag play run1_ros2
+
+# 2) 변환 없이 ROS 2 토픽으로 바로 재생 (원래 시각 간격 ÷ rate, 파일은 읽으면서 낸다)
+srf_bag_to_ros2 run1.mcap --play [--rate 2] [--loop] [--topics imu,odom]
+```
+
+- 브리지가 잇는 타입만 바꾼다: TFMessage · LaserScan · Odometry · Imu · JointState · OccupancyGrid · Twist · Path · PoseStamped · PoseWithCovarianceStamped · String · Bool. 나머지(Image · DiagnosticArray · Log · MapMarkers 등)는 건너뛰고 개수를 알린다.
+- 토픽 이름은 `/` + SRF 토픽 이름 (네임스페이스 없음). `map` · `tf_static` 같은 latched 토픽은 `transient_local` 로 낸다.
+- 시각은 파일의 기록 시각(log time)이다. 변환 폴더가 이미 있으면 rosbag2 가 거부한다 (덮어쓰지 않는다).
+- 빌드: ROS 를 source 한 뒤 `cmake -S bridges/ros2 -B build && cmake --build build --target srf_bag_to_ros2` (`rosbag2_cpp` 가 있을 때만 만들어진다).
+- 확인한 것: 8 s 녹화(5,482 메시지·49 토픽) → 5,401 메시지·35 토픽으로 변환, `ros2 bag info` 정상, 두 경로 모두 `/imu` 가 50.0 Hz (원본과 같음). 건너뛴 것은 Image 53 · DiagnosticArray 18 · Log 6 · MapMarkers 4.
+- 반대 방향(ROS bag → srf bag)은 없다.
+
 실시간으로 볼 때는 같은 도구의 `topic` 명령을 씁니다:
 
 ```bash

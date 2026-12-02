@@ -19,6 +19,7 @@ SSH로 로봇에 들어가서도, 데스크톱이 없는 기기에서도 쓰는 
 | `topics` | 토픽 | 로봇의 토픽 목록. 고른 **하나만** 구독해서 주기·크기·개수·내용(JSON)을 보여 준다. 전부 구독하지 않으므로 카메라·지도가 링크를 채우지 않는다 |
 | `teleop` | 주행 | `w/s` 속도 · `a/d` 회전 · 스페이스 정지. `cmd_vel_teleop`(twist_mux teleop 우선순위)로 0.1초마다 |
 | `log` | 로그 | `rosout` 최근 1000줄. `d/i/w/e`로 전부/INFO+/WARN+/ERROR+ |
+| `resources` | 자원 | 장비의 CPU·코어별·RAM·swap·GPU·VRAM 게이지와 온도, 이 프로세스 CPU·RSS, 최근 60초 블록 그래프. `diagnostics` 의 `Resources` 항목(`resource_monitor` 노드)을 읽는다 |
 
 ## 플러그인 만들기
 

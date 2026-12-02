@@ -59,6 +59,7 @@ flowchart LR
 | [navigator](navigator.md) | `navigator` | 가벼운 내비게이션: `goal_pose`를 A*로 계획하고 따라가 `cmd_vel_nav`를 냄 |
 | [twist_mux](twist_mux.md) | `twist_mux` | 여러 속도 명령 중 우선순위가 높고 살아 있는 것 하나만 통과, lock으로 막기 |
 | [velocity_smoother](velocity_smoother.md) | `velocity_smoother` | 속도·가속도 한계로 명령을 부드럽게, 입력이 끊기면 0으로 |
+| [resource_monitor](resource_monitor.md) | `resource_monitor` | 장비의 CPU·RAM·swap·온도·GPU 와 이 프로세스의 CPU·RSS 를 `diagnostics`(`Resources`)로 |
 | [collision_monitor](collision_monitor.md) | `collision_monitor` | 라이다 + 로봇 주변 영역으로 마지막에 멈춤·감속·제한 |
 | [frontier_explorer](frontier_explorer.md) | `explore` | `explore` 액션: 프론티어로 `navigate_to_pose`를 보내며 지도를 자동으로 채움 |
 

@@ -8,6 +8,7 @@
 - `slam` — SLAM start/stop, map 목록 로드/저장/삭제/unload, collision 토글
 - `navigation` — 2D Pose Estimate, 2D Goal Pose, Multi Goal/Send/Clear/Cancel, Preview/Go
 - `manipulator` — 관절 슬라이더, 그리퍼, Torque/STOW/HOME/E-STOP/Reset
+- `resources` — 장비의 CPU(코어별)·RAM·swap·GPU·VRAM 막대, 온도, 이 프로세스 CPU·RSS (`diagnostics` 의 `Resources` 항목 = `resource_monitor` 노드). 기본 켜짐. 파싱은 코어의 `srf::nodes::parse_resources()` 를 TUI 와 같이 쓴다
 
 프로젝트 전용 패널(팔 동작 계획, 학습 제어기 등)은 프로젝트 쪽에서 같은 레지스트리로 추가한다.
 

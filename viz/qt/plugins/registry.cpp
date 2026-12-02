@@ -4,6 +4,7 @@
 
 #include "srf/viz/plugins/manipulator_plugin.hpp"
 #include "srf/viz/plugins/navigation_plugin.hpp"
+#include "srf/viz/plugins/resources_plugin.hpp"
 #include "srf/viz/plugins/slam_plugin.hpp"
 #include "srf/viz/plugins/teleop_plugin.hpp"
 
@@ -19,6 +20,8 @@ void register_core_plugins(VizPluginRegistry& registry, const std::vector<std::s
       registry.add(id, [] { return std::make_unique<NavigationPlugin>(); });
     } else if (id == "manipulator") {
       registry.add(id, [] { return std::make_unique<ManipulatorPlugin>(); });
+    } else if (id == "resources") {
+      registry.add(id, [] { return std::make_unique<ResourcesPlugin>(); });
     }
   }
 }

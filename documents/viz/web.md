@@ -21,7 +21,7 @@
 flowchart LR
   subgraph BROWSER["브라우저 (여러 개 가능)"]
     APP["app.js<br/>Map · 3D · Displays · Topics"]
-    PLG["plugins/*.js<br/>slam · navigation · teleop<br/>diagnostics · markers · scheduler"]
+    PLG["plugins/*.js<br/>slam · navigation · teleop<br/>diagnostics · markers · scheduler · resources"]
     PLG -- "host API" --> APP
   end
   subgraph GW["srf_viz_web (게이트웨이)"]
@@ -88,10 +88,11 @@ cmake --build build --target srf_viz_web -j
 | `navigation` | Navigation | 2D Pose Estimate, 단일 목표(경로 미리보기·이동), 멀티 목표(웨이포인트), 취소, costmap 파라미터 | `goal_status` / `nav/*`, `params/get`·`params/set` |
 | `teleop` | Teleop | 방향 버튼·STOP, 속도 슬라이더(0.05~0.30 m/s, 0.3~1.8 rad/s). 키보드 WASD 와 같은 속도 | `cmd_vel_teleop` 발행 |
 | `diagnostics` | Diagnostics | `DiagnosticArray` 를 `status.name` 별 최신 값으로 합쳐 OK/WARN/ERROR/STALE | `diagnostics` |
+| `resources` | Resources | 장비의 CPU(코어별)·RAM·swap·GPU·VRAM·온도, 이 프로세스의 CPU·RSS, 최근 2분 그래프. 85/90% 임계로 색이 바뀌고 4초 끊기면 "끊김" | `diagnostics` 의 `Resources` 항목 (`resource_monitor` 노드) |
 | `markers` | 지도 마커 · 구역 | 이름 붙은 3D 자세(마커)와 구역(다각형 기둥·상자·구, `keepout`/`speed`/`info`)을 찍고·그리고·편집·저장, 2D·3D 에 표시 | `map_markers` / `markers/upsert`·`remove`·`save` |
 | `scheduler` | 스케줄 | crontab 처럼 정해진 시각에 액션 goal 보내기: 작업 목록·돌고 있는 회차·기록, 추가·켜기/끄기·지금 실행·취소·삭제 | `scheduler/status` / `scheduler/call` |
 
-- `srf_viz_web` 은 `slam, navigation, teleop, diagnostics, markers` 를 켭니다. **`scheduler` 는 켜지 않습니다** — scheduler 노드가 있는 프로젝트의 게이트웨이 main 이 `register_core_web_plugins(registry, {..., "scheduler"})` 로 켭니다.
+- `srf_viz_web` 은 `slam, navigation, teleop, diagnostics, markers, resources` 를 켭니다. **`scheduler` 는 켜지 않습니다** — scheduler 노드가 있는 프로젝트의 게이트웨이 main 이 `register_core_web_plugins(registry, {..., "scheduler"})` 로 켭니다.
 - 플러그인이 패널을 하나도 만들지 않으면 탭은 사라집니다.
 
 ![지도 마커 · 구역 패널](../images/viz-web-markers-panel.png)
