@@ -131,6 +131,7 @@ double World::ray_distance(double x, double y, double angle, double height) cons
   const double dy = std::sin(angle);
   double best = std::numeric_limits<double>::infinity();
   for (const auto& wall : walls_) {
+    if (!wall.lidar_visible) continue;
     best = std::min(best, ray_hit_box(wall, x, y, dx, dy));
   }
   for (const auto& object : objects_) {

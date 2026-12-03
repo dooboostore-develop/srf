@@ -21,6 +21,7 @@ struct Wall {
   double half_x = 0.0;
   double half_y = 0.0;
   double height = 0.25;  // 바닥에서 벽 윗면까지 (시각/충돌 높이)
+  bool lidar_visible = true;  // false 면 라이다 레이캐스트가 지나친다 (라이다보다 낮은 턱 등: 충돌·그림에는 쓴다)
 };
 
 class World;
