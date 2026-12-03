@@ -193,8 +193,13 @@ export function init(host) {
     }
   }, 'danger');
   button(buttons, 'save as…', () => {
-    const name = current && window.prompt('새 지도 이름', `${current.name}_edit`);
-    if (name) save(name.trim(), false);
+    const asked = current && window.prompt('새 지도 이름', `${current.name}_edit`);
+    const name = asked && asked.trim();
+    if (!name) return;
+    // 저장은 늘 한 번 더 묻는다. 이미 있는 이름이면 새로 만드는 것이 아니라 그 지도를 덮어쓰는 것이니 그렇게 알린다 (원본은 .bak 에 남는다)
+    const exists = [...select.options].some((option) => option.value === name);
+    const question = exists ? `"${name}" 지도가 이미 있다. 덮어쓸까? (원본은 map.pgm.bak 에 남는다)` : `"${name}" 이름으로 새 지도를 저장할까?`;
+    if (window.confirm(question)) save(name, false);
   });
 
   // 드래그로 칠하기. 한 획이 undo 한 단계다.
