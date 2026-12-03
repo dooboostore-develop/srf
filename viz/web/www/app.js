@@ -50,6 +50,7 @@ const topicEntries = new Map();
 let openTopicName = '';
 let modalLastUpdate = 0;
 const taggedTopics = new Set();
+const registeredTopics = new Map();  // 플러그인이 등록한 topic (재연결 때 게이트웨이가 비어 있어도 다시 등록한다)
 let topicsSignature = '';
 let currentPluginEntry = null;
 
@@ -1024,21 +1025,14 @@ function onTopic(topicName, callback, options = {}) {
       const known = topicCatalog.get(topicName);
       if (known) {
         taggedTopics.add(key);
-        rpc('topic/register', {
-          name: topicName,
-          kind: known.kind,
-          source,
-          subscribe: false,
-        }).then(() => refreshTopics()).catch(() => {});
+        const params = { name: topicName, kind: known.kind, source, subscribe: false };
+        registeredTopics.set(key, params);
+        rpc('topic/register', params).then(() => refreshTopics()).catch(() => {});
       } else if (Number.isInteger(options.kind)) {
         taggedTopics.add(key);
-        rpc('topic/register', {
-          name: topicName,
-          kind: options.kind,
-          qos: options.qos || 'sensor',
-          source,
-          subscribe: true,
-        }).then(() => refreshTopics()).catch((error) => {
+        const params = { name: topicName, kind: options.kind, qos: options.qos || 'sensor', source, subscribe: true };
+        registeredTopics.set(key, params);
+        rpc('topic/register', params).then(() => refreshTopics()).catch((error) => {
           toast(`topic ${topicName}: ${error.message}`);
         });
       }
@@ -1649,6 +1643,7 @@ function updateWsStatus() {
   $('ws-text').textContent = state.wsOpen ? 'websocket' : 'websocket offline';
 }
 
+let connectedBefore = false;
 function connect() {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
   const socket = new WebSocket(`${scheme}://${location.host}/ws`);
@@ -1657,6 +1652,12 @@ function connect() {
   socket.onopen = () => {
     state.wsOpen = true;
     updateWsStatus();
+    if (connectedBefore) {  // 재연결 (시뮬레이터·게이트웨이가 껐다 켜졌다): 게이트웨이의 topic 등록이 비었을 수 있다 → 플러그인이 등록했던 것을 다시 등록
+      for (const params of registeredTopics.values()) {
+        rpc('topic/register', params).catch(() => {});
+      }
+    }
+    connectedBefore = true;
     while (sendOutbox.length > 0) {
       socket.send(sendOutbox.shift());
     }
