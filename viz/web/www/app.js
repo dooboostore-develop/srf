@@ -26,7 +26,7 @@ const state = {
     grid: true,
     map: true,
     global_costmap: false,
-    local_costmap: true,
+    local_costmap: false,
     scan: true,
     path: true,
     local_plan: true,
@@ -1466,6 +1466,8 @@ const host = {
   urdfBoxes,
   urdfPrimitives,
   urdfLinkFrames,
+  // base_link 기준 링크 4x4 변환 (행 우선). 관절 상태가 반영된다. 없으면 null
+  urdfLinkTransform(name) { const transforms = urdfTransforms(); return transforms ? transforms.get(name) || null : null; },
   urdfMeshItems,
   urdfArmOrigin,
   urdfWorkspace,
