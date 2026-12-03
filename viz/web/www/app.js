@@ -1326,7 +1326,9 @@ async function registerTopic({ name, kind, qos = 'default', source, subscribe = 
   if (!name) throw new Error('topic 이름이 필요하다');
   if (!Number.isInteger(kind)) throw new Error('topic kind가 필요하다');
   const owner = source || currentPluginEntry?.title || currentPluginEntry?.name || 'plugin';
-  const response = await rpc('topic/register', { name, kind, qos, source: owner, subscribe });
+  const params = { name, kind, qos, source: owner, subscribe };
+  registeredTopics.set(`${owner}:${name}`, params);  // 재연결 때 다시 등록
+  const response = await rpc('topic/register', params);
   if (!response.ok) throw new Error(response.error || 'topic register 실패');
   await refreshTopics();
   return response;
