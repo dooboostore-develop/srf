@@ -43,7 +43,7 @@ export function init(host) {
   field.append(element('label', '', 'map'), select);
   body.append(field);
   const tool = element('select');
-  for (const [value, label] of [['occupied', '장애물 (검정)'], ['free', '빈 곳 (흰색)'], ['unknown', '모름 (회색)']]) {
+  for (const [value, label] of [['occupied', '장애물 (검정)'], ['free', '빈 곳 (흰색)'], ['unknown', '모름 (회색)'], ['start', '로봇 출발 위치 (클릭 = 위치, 끌기 = 방향)']]) {
     const option = element('option', '', label);
     option.value = value;
     tool.append(option);
@@ -73,11 +73,21 @@ export function init(host) {
   view.panel.append(wrap);
   const context = canvas.getContext('2d');
 
+  let start = null;  // { x, y, yaw } (map 좌표) — role=start 마커
+  let startChanged = false;
   let current = null;  // { name, header, width, height, data, image }
   let undo = [];
   let zoom = 4;
   let dirty = false;
 
+  // map.yaml 의 resolution · origin 으로 화소 ↔ map 좌표 (PGM 첫 행이 위쪽 = 가장 큰 y)
+  const geo = () => {
+    const res = Number((yamlBox.value.match(/^resolution:\s*([-\d.eE+]+)/m) || [])[1]) || 0.05;
+    const o = (yamlBox.value.match(/^origin:\s*\[([^\]]*)\]/m) || [])[1]?.split(',').map(Number) || [0, 0, 0];
+    return { res, ox: o[0] || 0, oy: o[1] || 0 };
+  };
+  const toWorld = (px, py) => { const g = geo(); return { x: g.ox + (px + 0.5) * g.res, y: g.oy + (current.height - py - 0.5) * g.res }; };
+  const toPixel = (x, y) => { const g = geo(); return { x: (x - g.ox) / g.res - 0.5, y: current.height - (y - g.oy) / g.res - 0.5 }; };
   const redraw = () => {
     if (!current) return;
     const image = context.createImageData(current.width, current.height);
@@ -86,6 +96,14 @@ export function init(host) {
       image.data.set([v, v, v, 255], i * 4);
     }
     context.putImageData(image, 0, 0);
+    if (start) {  // 출발 위치: 점 + 방향 화살표
+      const p = toPixel(start.x, start.y), len = 0.25 / geo().res;
+      context.lineWidth = Math.max(1, 2 / zoom);
+      context.strokeStyle = context.fillStyle = '#2ee6a6';
+      context.beginPath(); context.arc(p.x, p.y, Math.max(1.5, 5 / zoom), 0, Math.PI * 2); context.fill();
+      context.beginPath(); context.moveTo(p.x, p.y);
+      context.lineTo(p.x + Math.cos(start.yaw) * len, p.y - Math.sin(start.yaw) * len); context.stroke();
+    }
   };
   const fit = () => {
     if (!current) return;
@@ -114,8 +132,9 @@ export function init(host) {
       const pgm = parsePgm(all);
       current = { name: select.value, ...pgm };
       canvas.width = pgm.width; canvas.height = pgm.height;
-      zoom = Math.max(1, Math.min(8, Math.floor(700 / Math.max(pgm.width, pgm.height))));
+      zoom = Math.max(0.5, Math.min(8, 700 / Math.max(pgm.width, pgm.height)));
       yamlBox.value = first.yaml || '';
+      start = first.start || null; startChanged = false;
       undo = []; dirty = false;
       fit(); redraw();
       setLevel(status, `${current.name} ${pgm.width}×${pgm.height}`, 'ok');
@@ -131,12 +150,12 @@ export function init(host) {
     try {
       let reply = { ok: false, message: '' };
       for (let at = 0; at < bytes.length; at += CHUNK) {
-        reply = await host.rpc('map/image_put', { name, from: overwrite ? '' : current.name, offset: at, total: bytes.length, yaml: yamlBox.value,
+        reply = await host.rpc('map/image_put', { name, from: overwrite ? '' : current.name, offset: at, total: bytes.length, yaml: yamlBox.value, start: startChanged ? start : undefined,
                                                    pgm: toBase64(bytes.subarray(at, at + CHUNK)) });
         if (!reply.ok) break;
       }
       setLevel(status, reply.ok ? `${name}: ${reply.message}` : `저장 실패: ${reply.message}`, reply.ok ? 'ok' : 'bad');
-      if (reply.ok) { dirty = false; if (!overwrite) { current.name = name; } }
+      if (reply.ok) { dirty = false; startChanged = false; if (!overwrite) { current.name = name; } }
     } catch (error) {
       setLevel(status, `저장 실패: ${error.message}`, 'bad');
     }
@@ -147,8 +166,18 @@ export function init(host) {
     if (!current || !undo.length) return;
     current.data = undo.pop(); redraw();
   });
-  button(buttons, 'zoom +', () => { zoom = Math.min(16, zoom + 1); fit(); });
-  button(buttons, 'zoom −', () => { zoom = Math.max(1, zoom - 1); fit(); });
+  // 줌: 휠은 커서 자리를 고정한 채 확대·축소, 가운데·오른쪽 버튼 드래그나 스크롤바로 이동. 큰 지도는 32 배까지 (칸 하나가 32 화소)
+  const zoomAt = (factor, cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2) => {
+    if (!current) return;
+    const next = Math.min(32, Math.max(0.5, zoom * factor));
+    const ratio = next / zoom;
+    const wx = wrap.scrollLeft + cx, wy = wrap.scrollTop + cy;
+    zoom = next; fit(); redraw();
+    wrap.scrollLeft = wx * ratio - cx; wrap.scrollTop = wy * ratio - cy;
+  };
+  button(buttons, 'zoom +', () => zoomAt(1.5));
+  button(buttons, 'zoom −', () => zoomAt(1 / 1.5));
+  button(buttons, 'fit', () => { if (!current) return; zoom = Math.max(0.5, Math.min(wrap.clientWidth / current.width, wrap.clientHeight / current.height)); fit(); });
   button(buttons, 'save (덮어쓰기)', () => {
     if (current && window.confirm(`"${current.name}" 을(를) 덮어쓸까? (원본은 map.pgm.bak 에 남는다)`)) save(current.name, true);
   }, 'primary');
@@ -159,6 +188,15 @@ export function init(host) {
 
   // 드래그로 칠하기. 한 획이 undo 한 단계다.
   let painting = false, last = null;
+  const placeStart = (event, first) => {
+    const rect = canvas.getBoundingClientRect();
+    const px = Math.floor((event.clientX - rect.left) / rect.width * current.width);
+    const py = Math.floor((event.clientY - rect.top) / rect.height * current.height);
+    const w = toWorld(px, py);
+    if (first) start = { x: w.x, y: w.y, yaw: start?.yaw ?? 0 };
+    else start.yaw = Math.atan2(w.y - start.y, w.x - start.x);
+    startChanged = dirty = true; redraw();
+  };
   const paint = (event) => {
     const rect = canvas.getBoundingClientRect();
     const x = Math.floor((event.clientX - rect.left) / rect.width * current.width);
@@ -180,12 +218,31 @@ export function init(host) {
     }
     last = [x, y]; dirty = true; redraw();
   };
+  wrap.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    const rect = wrap.getBoundingClientRect();
+    zoomAt(event.deltaY < 0 ? 1.25 : 0.8, event.clientX - rect.left, event.clientY - rect.top);
+  }, { passive: false });
+  let pan = null;
+  wrap.addEventListener('contextmenu', (event) => event.preventDefault());
+  wrap.addEventListener('pointermove', (event) => {
+    if (!pan) return;
+    wrap.scrollLeft = pan.x - event.clientX; wrap.scrollTop = pan.y - event.clientY;
+  });
+  wrap.addEventListener('pointerup', () => { pan = null; });
   canvas.addEventListener('pointerdown', (event) => {
     if (!current) return;
+    if (event.button !== 0) {  // 가운데·오른쪽 버튼: 이동
+      pan = { x: wrap.scrollLeft + event.clientX, y: wrap.scrollTop + event.clientY };
+      wrap.setPointerCapture(event.pointerId);
+      return;
+    }
+    painting = true; last = null; canvas.setPointerCapture(event.pointerId);
+    if (tool.value === 'start') { placeStart(event, true); return; }
     undo.push(current.data.slice()); if (undo.length > UNDO_LIMIT) undo.shift();
-    painting = true; last = null; canvas.setPointerCapture(event.pointerId); paint(event);
+    paint(event);
   });
-  canvas.addEventListener('pointermove', (event) => { if (painting) paint(event); });
+  canvas.addEventListener('pointermove', (event) => { if (painting) { if (tool.value === 'start') placeStart(event, false); else paint(event); } });
   canvas.addEventListener('pointerup', () => { painting = false; });
 
   host.onTopic('map_list', (message) => {

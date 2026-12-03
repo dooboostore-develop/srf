@@ -307,13 +307,23 @@ export function init(host) {
         if (hidden.has(`m:${marker.name}`)) continue;
         const p = worldToScreen(marker.pose.position.x, marker.pose.position.y);
         const yaw = yawOf(marker.pose.orientation);
-        const radius = Math.max(5, (marker.scale?.x || 0) * scale / 2);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        const sx = (marker.scale?.x || 0) * scale, sy = (marker.scale?.y || 0) * scale;
+        const radius = Math.max(5, Math.max(sx, sy) / 2);
         ctx.fillStyle = colorOf(marker.kind, marker.name === selected ? 0.6 : 0.35);
-        ctx.fill();
         ctx.strokeStyle = colorOf(marker.kind, 1);
         ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        // 가로·세로 크기가 따로 있는 큰 마커 (작업 매트·바구니) 는 실제 모양대로 사각형, 점 같은 마커는 원
+        if (sx > 12 && sy > 12) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(-yaw);
+          ctx.rect(-sx / 2, -sy / 2, sx, sy);
+          ctx.restore();
+        } else {
+          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        }
+        ctx.fill();
         ctx.stroke();
         ctx.beginPath();  // 방향
         ctx.moveTo(p.x, p.y);
