@@ -316,7 +316,7 @@ function decodeFrame(buffer) {
       const markerCount = reader.u32();
       for (let index = 0; index < markerCount; ++index) {
         markers.push({
-          name: reader.str(), kind: reader.str(), frame_id: reader.str(),
+          name: reader.str(), kind: reader.str(), frame_id: reader.str(), owner: reader.str(),
           pose: readPose(reader), scale: readPoint(reader), properties: readProperties(),
           lifetime: reader.f64(), persistent: reader.u8() !== 0,
         });
@@ -327,12 +327,13 @@ function decodeFrame(buffer) {
         const name = reader.str();
         const kind = reader.str();
         const frame_id = reader.str();
+        const owner = reader.str();
         const shape = reader.str();
         const pointCount = reader.u32();
         const polygon = [];
         for (let p = 0; p < pointCount; ++p) polygon.push({ x: reader.f64(), y: reader.f64() });
         zones.push({
-          name, kind, frame_id, shape, polygon, min_z: reader.f64(), max_z: reader.f64(),
+          name, kind, frame_id, owner, shape, polygon, min_z: reader.f64(), max_z: reader.f64(),
           pose: readPose(reader), size: readPoint(reader), properties: readProperties(),
           lifetime: reader.f64(), persistent: reader.u8() !== 0,
         });

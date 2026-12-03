@@ -533,6 +533,7 @@ void register_default_web_rpc(WebRpc& rpc, Context& context) {
         m.name = j["name"].as_string();
         m.kind = j["kind"].as_string();
         m.frame_id = j["frame_id"].as_string("map");
+        m.owner = j["owner"].as_string();
         m.pose = pose_of(j["pose"]);
         m.scale = vector_of(j["scale"]);
         m.properties = properties_of(j["properties"]);
@@ -547,6 +548,7 @@ void register_default_web_rpc(WebRpc& rpc, Context& context) {
         z.name = j["name"].as_string();
         z.kind = j["kind"].as_string();
         z.frame_id = j["frame_id"].as_string("map");
+        z.owner = j["owner"].as_string();
         z.shape = j["shape"].as_string("polygon");
         if (j["polygon"].is_array()) {
           for (const auto& p : j["polygon"].as_array()) z.polygon.push_back({p["x"].as_double(), p["y"].as_double(), 0.0});

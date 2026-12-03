@@ -44,6 +44,7 @@ struct MapMarker {            // 이름 붙은 자세
   std::string name;           // 고유 (같은 이름으로 넣으면 갱신)
   std::string kind;           // 자유 문자열
   std::string frame_id = "map";
+  std::string owner;          // 책임지는 노드 (비면 사람이 만든 것)
   Pose pose;
   Vector3 scale;              // 크기 (0이면 점)
   std::vector<KeyValue> properties;  // 자유 키-값 (category=can, capacity=5, role=start …)
@@ -51,7 +52,7 @@ struct MapMarker {            // 이름 붙은 자세
   bool persistent = true;     // false면 파일에 저장 안 함
 };
 struct MapZone {              // 3D 영역
-  std::string name, kind, frame_id = "map";
+  std::string name, kind, frame_id = "map", owner;
   std::string shape = "polygon";     // "polygon" | "box" | "sphere"
   std::vector<Point> polygon;        // polygon: 바닥 다각형 3점 이상
   double min_z = 0.0, max_z = 0.0;   // polygon 높이 범위 (둘 다 0이면 높이 제한 없는 2D)
