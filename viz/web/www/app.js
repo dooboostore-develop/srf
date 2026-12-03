@@ -1086,7 +1086,7 @@ function activateView(id) {
         : 'drag pan · wheel zoom · click 2D goal · WASD teleop';
   const tools = $('view-tools');
   if (tools) {
-    tools.style.display = id === '3d' || id === 'moveit' ? 'flex' : 'none';
+    tools.style.display = id === '3d' || id === 'moveit' || id === 'map' ? 'flex' : 'none';
   }
   syncViewTools();
   scheduleUrlState();
@@ -1120,19 +1120,21 @@ function applyViewSetting(key, value) {
   syncViewTools();
 }
 
-function buildViewTools() {
+function addViewToolButton(label, key) {
   const bar = $('view-tools');
-  if (!bar) return;
-  for (const [label, key] of viewToolDefs) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'view-tool';
-    button.dataset.setting = key;
-    button.textContent = label;
-    button.addEventListener('click', () => applyViewSetting(key, !state.settings[key]));
-    bar.append(button);
-  }
+  if (!bar || bar.querySelector(`[data-setting="${key}"]`)) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'view-tool';
+  button.dataset.setting = key;
+  button.textContent = label;
+  button.addEventListener('click', () => applyViewSetting(key, !state.settings[key]));
+  bar.append(button);
   syncViewTools();
+}
+
+function buildViewTools() {
+  for (const [label, key] of viewToolDefs) addViewToolButton(label, key);
 }
 
 function topicMetaText(info) {
@@ -1367,12 +1369,13 @@ function enhancePanel(section) {
 const host = {
   onTopic,
   // 지도 위에 덧그린다: { key, label, visible, draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
-  //   key·label을 주면 Displays에 켜고 끄는 칸이 생긴다 (visible: 처음 켜짐 여부, 기본 true)
+  //   key·label을 주면 Displays에 켜고 끄는 칸이 생긴다 (visible: 처음 켜짐 여부, 기본 true). tool 도 주면 3D·Map 위쪽 토글 버튼도 생긴다
   addOverlay(overlay) {
     if (overlay.key && !(overlay.key in state.settings)) {
       state.settings[overlay.key] = overlay.visible !== false;
       addDisplay(overlay.key, overlay.label || overlay.key);
     }
+    if (overlay.key && overlay.tool) addViewToolButton(overlay.tool, overlay.key);  // 3D·Map 위쪽 토글 버튼
     overlays.push(overlay);
     return () => { const index = overlays.indexOf(overlay); if (index >= 0) overlays.splice(index, 1); };
   },
