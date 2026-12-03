@@ -478,6 +478,22 @@ void register_default_web_rpc(WebRpc& rpc, Context& context) {
     return result;
   });
 
+  // 지도 편집기: map.pgm 을 base64 로 주고받는다 (파일은 로봇 쪽 map_catalog 가 가진다)
+  for (const char* method : {"map/image", "map/image_put"}) {
+    const std::string service = std::string("map_catalog/") + (std::string(method) == "map/image" ? "get_map_image" : "put_map_image");
+    rpc.add(method, [&context, service](const Json& params, const WebRpc::Notify&) -> Json {
+      try {
+        const auto response = context.services().call<msgs::String, msgs::String>(service, msgs::String{params.dump()});
+        return Json::parse(response.data).value_or(Json::object());
+      } catch (const std::exception& error) {
+        Json result = Json::object();
+        result["ok"] = false;
+        result["message"] = error.what();
+        return result;
+      }
+    });
+  }
+
   rpc.add("map/delete", [&context](const Json& params, const WebRpc::Notify&) {
     const auto response = context.services().call<msgs::nav2::DeleteMapRequest,
                                                   msgs::nav2::DeleteMapResponse>(
