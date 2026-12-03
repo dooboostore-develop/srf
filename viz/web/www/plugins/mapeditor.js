@@ -181,6 +181,17 @@ export function init(host) {
   button(buttons, 'save (덮어쓰기)', () => {
     if (current && window.confirm(`"${current.name}" 을(를) 덮어쓸까? (원본은 map.pgm.bak 에 남는다)`)) save(current.name, true);
   }, 'primary');
+  button(buttons, 'delete map', async () => {
+    const name = select.value;
+    if (!name || !window.confirm(`지도 "${name}" 폴더(지도·map.yaml·마커)를 통째로 지울까? 되돌릴 수 없다.`)) return;
+    try {
+      const reply = await host.rpc('map/delete', { name });
+      setLevel(status, reply.result ? `${name} 삭제` : `삭제 실패: ${reply.message || ''}`, reply.result ? 'ok' : 'bad');
+      if (reply.result && current?.name === name) { current = null; start = null; dirty = false; context.clearRect(0, 0, canvas.width, canvas.height); yamlBox.value = ''; }
+    } catch (error) {
+      setLevel(status, `삭제 실패: ${error.message || error}`, 'bad');
+    }
+  }, 'danger');
   button(buttons, 'save as…', () => {
     const name = current && window.prompt('새 지도 이름', `${current.name}_edit`);
     if (name) save(name.trim(), false);
