@@ -1,11 +1,30 @@
 find_package(Threads REQUIRED)
 
+# 3D 강체 물리: MuJoCo (접촉·마찰·관절·모터). 설치된 것을 먼저 쓰고, 없으면 고정 버전을 받아 mujoco 라이브러리만 빌드한다
+#   (EXCLUDE_FROM_ALL: 예제·플러그인은 빌드하지 않는다 — sdf 플러그인은 새 clang 에서 -Werror 로 깨진다)
+find_package(mujoco 3.3 CONFIG QUIET)
+if(NOT mujoco_FOUND)
+  include(FetchContent)
+  FetchContent_Declare(mujoco
+    GIT_REPOSITORY https://github.com/google-deepmind/mujoco.git
+    GIT_TAG 3.3.0
+    GIT_SHALLOW TRUE
+    EXCLUDE_FROM_ALL)
+  set(MUJOCO_BUILD_EXAMPLES OFF CACHE INTERNAL "")
+  set(MUJOCO_BUILD_SIMULATE OFF CACHE INTERNAL "")
+  set(MUJOCO_BUILD_TESTS OFF CACHE INTERNAL "")
+  set(MUJOCO_TEST_PYTHON_UTIL OFF CACHE INTERNAL "")
+  FetchContent_MakeAvailable(mujoco)
+  message(STATUS "srf/simulator: MuJoCo 3.3.0 (받아서 빌드)")
+endif()
+
 # 물리/월드 + 런타임: Qt 없이도 빌드된다. 구체 로봇/월드는 assets 라이브러리에 둔다.
 add_library(srf_simulator_core STATIC
   core/world.cpp
   core/runner.cpp
   core/snapshot.cpp
   core/simulator.cpp
+  core/physics.cpp
 )
 add_library(srf::simulator ALIAS srf_simulator_core)
 
@@ -17,7 +36,7 @@ target_include_directories(srf_simulator_core
     ${CMAKE_CURRENT_SOURCE_DIR}/core
 )
 
-target_link_libraries(srf_simulator_core PUBLIC srf::core Threads::Threads)
+target_link_libraries(srf_simulator_core PUBLIC srf::core Threads::Threads mujoco::mujoco)
 target_compile_features(srf_simulator_core PUBLIC cxx_std_20)
 target_compile_options(srf_simulator_core PRIVATE -Wall -Wextra -Wpedantic)
 

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "srf/msgs.hpp"
+#include "srf/simulator/physics.hpp"
 
 namespace srf::simulator {
 
@@ -47,6 +48,13 @@ class WorldObject {
   int sides = 32;
   std::array<double, 3> color{0.75, 0.78, 0.84};
   World* world = nullptr;
+  // 3D 물리 (World::enable_physics) 의 몸 이름. 비어 있으면 물리가 없는 물체다.
+  //   물리가 있으면 step 마다 sync() 가 몸 자세를 pose·z·orientation 으로 옮긴다
+  std::string body;
+  std::array<double, 4> orientation{1.0, 0.0, 0.0, 0.0};  // 3D 자세 쿼터니언 (w, x, y, z)
+
+  // 물리 몸 자세 → pose (x, y, yaw) · z (몸 원점 높이) · orientation. 물체마다 원점 뜻이 다르면 덮어쓴다
+  virtual void sync(const Physics& physics);
 
   virtual void tick(double time, double dt) {
     (void)time;
@@ -65,11 +73,19 @@ class World {
   World(const World&) = delete;
   World& operator=(const World&) = delete;
 
+  // 3D 물리를 켠다 (바닥 평면을 넣는다). 켠 뒤 add_wall 은 물리에도 고정 상자를 넣는다.
+  //   켠 월드의 step: 물체 tick (모터 명령) → 물리 진행 → 물체 sync. 2D 원 충돌(resolve_*)은 쓰지 않는다
+  Physics& enable_physics(double timestep = 0.002);
+  [[nodiscard]] Physics* physics() { return physics_.get(); }
+  [[nodiscard]] const Physics* physics() const { return physics_.get(); }
+
   void add_wall(const Wall& wall);
   void truncate_walls(std::size_t count) { if (walls_.size() > count) walls_.resize(count); }  // 앞에서 count 개만 남긴다 (움직이는 장애물을 다시 놓을 때)
   WorldObject* add(std::unique_ptr<WorldObject> object, std::optional<msgs::Pose2D> pose = std::nullopt);
 
   void step(double dt);
+  // step 끝 (물체 sync 뒤) 에 부른다 — 월드가 물리 결과로 자기 상태를 고칠 때 (접촉 집계 등)
+  virtual void after_step() {}
 
   [[nodiscard]] double time() const { return time_; }
   [[nodiscard]] double gravity() const { return gravity_; }
@@ -84,6 +100,7 @@ class World {
   [[nodiscard]] std::pair<double, double> push_out(double x, double y, double radius) const;
 
  private:
+  void add_wall_body(const Wall& wall);
   void resolve_objects(double dt);
   void resolve_walls();
   double friction_with_ground(const WorldObject& object) const;
@@ -93,6 +110,7 @@ class World {
   double time_ = 0.0;
   std::vector<Wall> walls_;
   std::vector<std::unique_ptr<WorldObject>> objects_;
+  std::unique_ptr<Physics> physics_;
 };
 
 // 원과 상자/원의 충돌. (도형에서 원 쪽 단위 법선 nx, ny, 깊이)

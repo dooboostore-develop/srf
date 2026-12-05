@@ -118,7 +118,56 @@ double ray_hit_circle(double cx, double cy, double radius, double x, double y, d
 
 World::World(double gravity, double ground_friction) : gravity_(gravity), ground_friction_(ground_friction) {}
 
-void World::add_wall(const Wall& wall) { walls_.push_back(wall); }
+void WorldObject::sync(const Physics& physics) {
+  if (body.empty()) return;
+  const Pose3D p = physics.body_pose(physics.body(body));
+  pose.x = p.x;
+  pose.y = p.y;
+  pose.theta = p.yaw();
+  z = p.z;
+  orientation = p.q;
+}
+
+Physics& World::enable_physics(double timestep) {
+  if (!physics_) {
+    physics_ = std::make_unique<Physics>(timestep);
+    physics_->spec()->option.gravity[2] = -gravity_;
+    mjsGeom* floor = mjs_addGeom(physics_->world_body(), nullptr);
+    mjs_setString(floor->name, "floor");
+    floor->type = mjGEOM_PLANE;
+    floor->size[0] = floor->size[1] = 50.0;
+    floor->size[2] = 0.1;
+    floor->friction[0] = ground_friction_;
+    floor->contype = kEnvironmentContype;
+    floor->conaffinity = kEnvironmentConaffinity;
+    floor->group = kEnvironmentGroup;
+    for (const auto& wall : walls_) add_wall_body(wall);
+  }
+  return *physics_;
+}
+
+void World::add_wall_body(const Wall& wall) {
+  // 고정 상자 (바닥 0 ~ height). 라이다가 지나치는 턱(lidar_visible=false)은 다른 group 에 둔다
+  mjsGeom* g = mjs_addGeom(physics_->world_body(), nullptr);
+  g->type = mjGEOM_BOX;
+  g->size[0] = wall.half_x;
+  g->size[1] = wall.half_y;
+  g->size[2] = wall.height / 2.0;
+  g->pos[0] = wall.center_x;
+  g->pos[1] = wall.center_y;
+  g->pos[2] = wall.height / 2.0;
+  g->quat[0] = std::cos(wall.yaw / 2.0);
+  g->quat[3] = std::sin(wall.yaw / 2.0);
+  g->contype = kEnvironmentContype;
+  g->conaffinity = kEnvironmentConaffinity;
+  g->group = wall.lidar_visible ? kEnvironmentGroup : kLowGroup;
+  physics_->changed();
+}
+
+void World::add_wall(const Wall& wall) {
+  walls_.push_back(wall);
+  if (physics_) add_wall_body(wall);
+}
 
 WorldObject* World::add(std::unique_ptr<WorldObject> object, std::optional<msgs::Pose2D> pose) {
   if (pose) {
@@ -138,13 +187,23 @@ void World::step(double dt) {
   for (auto& object : objects_) {
     object->tick(time_, dt);
   }
+  if (physics_) {
+    physics_->step(dt);
+    for (auto& object : objects_) object->sync(*physics_);
+    after_step();
+    return;
+  }
   resolve_objects(dt);
   resolve_walls();
+  after_step();
 }
 
 double World::ray_distance(double x, double y, double angle, double height) const {
   const double dx = std::cos(angle);
   const double dy = std::sin(angle);
+  if (physics_) {  // 실제 3D 형상: 그 높이의 수평 광선이 처음 닿는 것 (로봇 자기 몸·라이다 아래 턱은 뺀다)
+    return physics_->ray({x, y, height}, {dx, dy, 0.0}, {1, 0, 0, 0, 0, 0});
+  }
   double best = std::numeric_limits<double>::infinity();
   for (const auto& wall : walls_) {
     if (!wall.lidar_visible) continue;
