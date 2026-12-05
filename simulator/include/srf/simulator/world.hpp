@@ -14,7 +14,7 @@
 
 namespace srf::simulator {
 
-// 월드 축에 평행한 벽 상자 (반폭/반높이).
+// 벽 상자 (반폭/반높이). yaw 로 돌릴 수 있다 (0 = 월드 축에 평행, half_x 가 yaw 방향).
 struct Wall {
   double center_x = 0.0;
   double center_y = 0.0;
@@ -22,6 +22,7 @@ struct Wall {
   double half_y = 0.0;
   double height = 0.25;  // 바닥에서 벽 윗면까지 (시각/충돌 높이)
   bool lidar_visible = true;  // false 면 라이다 레이캐스트가 지나친다 (라이다보다 낮은 턱 등: 충돌·그림에는 쓴다)
+  double yaw = 0.0;           // 상자 회전 (rad, z 축)
 };
 
 class World;

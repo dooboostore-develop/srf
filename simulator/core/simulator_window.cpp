@@ -404,7 +404,7 @@ void SimulatorView::draw_grid(QPainter& painter) const {
 
 void SimulatorView::draw_walls() {
   for (const auto& wall : walls_) {
-    const msgs::Transform transform{{wall.center_x, wall.center_y, wall.height / 2.0}, {}};
+    const msgs::Transform transform{{wall.center_x, wall.center_y, wall.height / 2.0}, tfmath::from_yaw(wall.yaw)};
     queue_box(transform, {wall.half_x * 2.0, wall.half_y * 2.0, wall.height},
               QColor(215, 220, 232, 235), QColor(250, 252, 255, 255));
   }

@@ -14,6 +14,15 @@ double clamp(double value, double lo, double hi) { return std::min(hi, std::max(
 }  // namespace
 
 std::optional<Push> circle_vs_box(const Wall& box, double x, double y, double radius) {
+  if (box.yaw != 0.0) {  // 상자 좌표로 돌려 축 평행으로 풀고, 밀어내는 방향만 다시 돌린다
+    const double c = std::cos(box.yaw), s = std::sin(box.yaw);
+    const double lx = c * (x - box.center_x) + s * (y - box.center_y), ly = -s * (x - box.center_x) + c * (y - box.center_y);
+    Wall local = box;
+    local.center_x = local.center_y = local.yaw = 0.0;
+    auto push = circle_vs_box(local, lx, ly, radius);
+    if (push) push = Push{c * push->nx - s * push->ny, s * push->nx + c * push->ny, push->depth};
+    return push;
+  }
   const double min_x = box.center_x - box.half_x;
   const double max_x = box.center_x + box.half_x;
   const double min_y = box.center_y - box.half_y;
@@ -55,6 +64,13 @@ std::optional<Push> circle_vs_circle(double cx, double cy, double cr, double x, 
 }
 
 double ray_hit_box(const Wall& box, double x, double y, double dx, double dy) {
+  if (box.yaw != 0.0) {  // 광선을 상자 좌표로 (거리는 회전에 변하지 않는다)
+    const double c = std::cos(box.yaw), s = std::sin(box.yaw);
+    Wall local = box;
+    local.center_x = local.center_y = local.yaw = 0.0;
+    return ray_hit_box(local, c * (x - box.center_x) + s * (y - box.center_y), -s * (x - box.center_x) + c * (y - box.center_y),
+                       c * dx + s * dy, -s * dx + c * dy);
+  }
   const double min_x = box.center_x - box.half_x;
   const double max_x = box.center_x + box.half_x;
   const double min_y = box.center_y - box.half_y;
