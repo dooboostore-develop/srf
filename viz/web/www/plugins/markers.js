@@ -352,6 +352,21 @@ export function init(host) {
         ctx.lineWidth = 1.5;
         line([p.x, p.y, 0], [p.x, p.y, p.z]);  // 바닥에서 높이까지 기둥
         const yaw = yawOf(marker.pose.orientation);
+        const sc = marker.scale || {};
+        if (sc.x > 0 && sc.y > 0 && sc.z > 0) {  // 부피가 있으면 (scale x·y·z) 자리(가운데)·방향대로 상자
+          const c = Math.cos(yaw), sn = Math.sin(yaw);
+          const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => {
+            const dx = (u * sc.x) / 2, dy = (v * sc.y) / 2;
+            return [p.x + dx * c - dy * sn, p.y + dx * sn + dy * c];
+          });
+          const z0 = p.z - sc.z / 2, z1 = p.z + sc.z / 2;
+          for (let i = 0; i < 4; ++i) {
+            const a = corners[i], b = corners[(i + 1) % 4];
+            line([a[0], a[1], z0], [b[0], b[1], z0]);
+            line([a[0], a[1], z1], [b[0], b[1], z1]);
+            line([a[0], a[1], z0], [a[0], a[1], z1]);
+          }
+        }
         line([p.x, p.y, p.z], [p.x + Math.cos(yaw) * 0.15, p.y + Math.sin(yaw) * 0.15, p.z]);
         const s = project3d(p.x, p.y, p.z);
         if (s) {
