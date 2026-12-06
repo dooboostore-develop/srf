@@ -31,7 +31,7 @@ void SimulationRunner::post(std::function<void(World&)> task) {
 }
 
 void SimulationRunner::set_speed(double speed) {
-  constexpr double kMaxSpeed = 100.0;
+  constexpr double kMaxSpeed = 200.0;  // 화면 배속 상한 (recycling_view 150·200) 과 같게
   if (!std::isfinite(speed) || speed < 0.0) {
     speed = 0.0;
   }
