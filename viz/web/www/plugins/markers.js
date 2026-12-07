@@ -18,7 +18,7 @@ const quatOfYaw = (yaw) => ({ x: 0, y: 0, z: Math.sin(yaw / 2), w: Math.cos(yaw 
 
 // 구역의 바닥 투영 (box는 회전 반영 네 모서리, sphere는 원 근사)
 function footprint(zone) {
-  if (zone.shape === 'polygon') return zone.polygon;
+  if (zone.shape === 'polygon' || zone.shape === 'path') return zone.polygon;  // path: 닫지 않는 길
   const c = zone.pose.position;
   if (zone.shape === 'sphere') {
     return Array.from({ length: 32 }, (_, i) => {
@@ -229,6 +229,19 @@ export function init(host) {
       for (const zone of data.zones) {
         if (hidden.has(`z:${zone.name}`)) continue;
         const points = footprint(zone).map((p) => worldToScreen(p.x, p.y));
+        if (zone.shape === 'path') {  // 길: 선 + 점, 첫 점에 이름
+          if (points.length < 2) continue;
+          ctx.beginPath();
+          points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+          ctx.strokeStyle = colorOf(zone.kind, 0.95);
+          ctx.lineWidth = zone.name === selected ? 3 : 2;
+          ctx.stroke();
+          ctx.fillStyle = colorOf(zone.kind, 1);
+          for (const p of points) { ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill(); }
+          ctx.font = '12px system-ui';
+          ctx.fillText(zone.name, points[0].x + 6, points[0].y - 6);
+          continue;
+        }
         if (points.length < 3) continue;
         ctx.beginPath();
         points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
@@ -262,6 +275,14 @@ export function init(host) {
         if (hidden.has(`z:${zone.name}`)) continue;
         ctx.strokeStyle = colorOf(zone.kind, 0.9);
         ctx.lineWidth = 1.2;
+        if (zone.shape === 'path') {  // 길: 바닥 선
+          for (let i = 1; i < zone.polygon.length; ++i) {
+            const a = zone.polygon[i - 1];
+            const b = zone.polygon[i];
+            line([a.x, a.y, 0.02], [b.x, b.y, 0.02]);
+          }
+          continue;
+        }
         if (zone.shape === 'sphere') {  // 수평·수직 원 세 개
           const c = zone.pose.position;
           const r = zone.size.x;
