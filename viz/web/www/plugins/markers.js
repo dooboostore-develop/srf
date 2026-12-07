@@ -8,9 +8,17 @@ const COLORS = {
   keepout: [255, 82, 72],
   speed: [255, 176, 46],
   info: [92, 156, 255],
+  cell: [120, 170, 255],    // 셀 (costmap 이 테두리를 벽으로)
+  gate: [255, 209, 102],    // 게이트 (셀 사이 문)
+  bin: [92, 200, 120],
+  dynamic: [255, 122, 182], // 노드가 검출해 올린 휘발성 마커
 };
-const colorOf = (kind, alpha) => {
-  const [r, g, b] = COLORS[kind] || [176, 132, 255];
+// 색: properties.color ("#rrggbb" 또는 "r,g,b") → kind 기본색 → 보라
+const colorOf = (item, alpha) => {
+  const own = String(item?.properties?.color || '');
+  const hex = /^#([0-9a-f]{6})$/i.exec(own);
+  const rgb = hex ? [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)) : own.split(',').map(Number);
+  const [r, g, b] = rgb.length === 3 && rgb.every((v) => v >= 0 && v <= 255) ? rgb : COLORS[item?.kind] || [176, 132, 255];
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 };
 const yawOf = (q) => Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
@@ -203,7 +211,7 @@ export function init(host) {
       });
       line.append(toggle, document.createTextNode(' '));
       const badge = element('span', 'marker-badge', isZone ? item.shape : '●');
-      badge.style.color = colorOf(item.kind, 1);
+      badge.style.color = colorOf(item, 1);
       const label = element('span', '', ` ${item.name}  ·  ${item.kind}${item.persistent ? '' : '  (일시)'}`);
       const extra = element('span', 'muted', propertiesText(item.properties) ? `  ${propertiesText(item.properties)}` : '');
       line.append(badge, label, extra);
@@ -233,10 +241,10 @@ export function init(host) {
           if (points.length < 2) continue;
           ctx.beginPath();
           points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-          ctx.strokeStyle = colorOf(zone.kind, 0.95);
+          ctx.strokeStyle = colorOf(zone, 0.95);
           ctx.lineWidth = zone.name === selected ? 3 : 2;
           ctx.stroke();
-          ctx.fillStyle = colorOf(zone.kind, 1);
+          ctx.fillStyle = colorOf(zone, 1);
           for (const p of points) { ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill(); }
           ctx.font = '12px system-ui';
           ctx.fillText(zone.name, points[0].x + 6, points[0].y - 6);
@@ -246,17 +254,17 @@ export function init(host) {
         ctx.beginPath();
         points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
         ctx.closePath();
-        ctx.fillStyle = colorOf(zone.kind, zone.name === selected ? 0.35 : 0.18);
+        ctx.fillStyle = colorOf(zone, zone.name === selected ? 0.35 : 0.18);
         ctx.fill();
         ctx.setLineDash(zone.kind === 'keepout' ? [6, 4] : []);
-        ctx.strokeStyle = colorOf(zone.kind, 0.95);
+        ctx.strokeStyle = colorOf(zone, 0.95);
         ctx.lineWidth = zone.name === selected ? 2.5 : 1.5;
         ctx.stroke();
         ctx.setLineDash([]);
         const cx = points.reduce((s, p) => s + p.x, 0) / points.length;
         const cy = points.reduce((s, p) => s + p.y, 0) / points.length;
         const limit = zone.properties?.speed_limit ? ` ≤${zone.properties.speed_limit}m/s` : '';
-        ctx.fillStyle = colorOf(zone.kind, 1);
+        ctx.fillStyle = colorOf(zone, 1);
         ctx.font = '12px system-ui';
         ctx.fillText(`${zone.name}${limit}`, cx - 20, cy);
       }
@@ -273,7 +281,7 @@ export function init(host) {
       };
       for (const zone of data.zones) {
         if (hidden.has(`z:${zone.name}`)) continue;
-        ctx.strokeStyle = colorOf(zone.kind, 0.9);
+        ctx.strokeStyle = colorOf(zone, 0.9);
         ctx.lineWidth = 1.2;
         if (zone.shape === 'path') {  // 길: 바닥 선
           for (let i = 1; i < zone.polygon.length; ++i) {
@@ -330,8 +338,8 @@ export function init(host) {
         const yaw = yawOf(marker.pose.orientation);
         const sx = (marker.scale?.x || 0) * scale, sy = (marker.scale?.y || 0) * scale;
         const radius = Math.max(5, Math.max(sx, sy) / 2);
-        ctx.fillStyle = colorOf(marker.kind, marker.name === selected ? 0.6 : 0.35);
-        ctx.strokeStyle = colorOf(marker.kind, 1);
+        ctx.fillStyle = colorOf(marker, marker.name === selected ? 0.6 : 0.35);
+        ctx.strokeStyle = colorOf(marker, 1);
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         // 가로·세로 크기가 따로 있는 큰 마커 (작업 매트·바구니) 는 실제 모양대로 사각형, 점 같은 마커는 원
@@ -369,7 +377,7 @@ export function init(host) {
       for (const marker of data.markers) {
         if (hidden.has(`m:${marker.name}`)) continue;
         const p = marker.pose.position;
-        ctx.strokeStyle = colorOf(marker.kind, 1);
+        ctx.strokeStyle = colorOf(marker, 1);
         ctx.lineWidth = 1.5;
         line([p.x, p.y, 0], [p.x, p.y, p.z]);  // 바닥에서 높이까지 기둥
         const yaw = yawOf(marker.pose.orientation);
@@ -391,7 +399,7 @@ export function init(host) {
         line([p.x, p.y, p.z], [p.x + Math.cos(yaw) * 0.15, p.y + Math.sin(yaw) * 0.15, p.z]);
         const s = project3d(p.x, p.y, p.z);
         if (s) {
-          ctx.fillStyle = colorOf(marker.kind, 1);
+          ctx.fillStyle = colorOf(marker, 1);
           ctx.beginPath();
           ctx.arc(s.x, s.y, 4, 0, Math.PI * 2);
           ctx.fill();
