@@ -117,9 +117,10 @@ export function init(host) {
 
   async function removeSelected() {
     if (!selected) {
-      setLevel(status, '목록에서 고른 뒤 삭제', 'warn');
+      setLevel(status, '목록에서 줄 이름을 클릭해 고른 뒤 삭제 (체크박스는 지도에 표시)', 'warn');
       return;
     }
+    if (!confirm(`${selected} 를 지울까요?`)) return;  // 체크박스(표시)와 헛갈려 엉뚱한 걸 지웠다
     const result = await host.rpc('markers/remove', { names: [selected] }).catch(() => ({ ok: false }));
     setLevel(status, result.ok ? `${selected} 삭제` : '삭제 실패', result.ok ? 'ok' : 'bad');
     selected = '';
@@ -193,7 +194,7 @@ export function init(host) {
         saveHidden();
         renderList();
       });
-      head.append(master, element('span', 'muted', `  지도에 표시 ${shown}/${all.length}  (전체 켜기/끄기)`));
+      head.append(master, element('span', 'muted', `  체크 = 지도에 표시 ${shown}/${all.length} (전체 켜기/끄기) · 줄 클릭 = 선택`));
       list.append(head);
     }
     const add = (item, isZone) => {
