@@ -388,6 +388,10 @@ void HttpServer::handle_client(int fd) {
       ::close(fd);
       return;
     }
+    // 헤더 읽을 때 건 5 초 받기 제한을 푼다: 그대로 두면 5 초 동안 보낸 게 없는 브라우저를 끊고,
+    //   브라우저는 끊길 때마다 받은 지도 등을 지워서 (clearRobotData) 캐시가 빈 때 지도가 안 나왔다
+    const timeval no_timeout{};
+    (void)::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &no_timeout, sizeof(no_timeout));
     auto client = std::make_shared<Client>(fd);
     {
       std::lock_guard<std::mutex> lock(cache_mutex_);

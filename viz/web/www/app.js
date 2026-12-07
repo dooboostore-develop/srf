@@ -34,6 +34,7 @@ const state = {
     tf: true,
     odom: true,
     filtered: true,
+    trail: true,
     urdf_visual: true,
     urdf_collision: false,
     axes: true,
@@ -1369,11 +1370,11 @@ function enhancePanel(section) {
 const host = {
   onTopic,
   // 지도 위에 덧그린다: { key, label, visible, draw2d(ctx, { worldToScreen, screenToWorld, scale }), draw3d(ctx, { project3d }) }
-  //   key·label을 주면 Displays에 켜고 끄는 칸이 생긴다 (visible: 처음 켜짐 여부, 기본 true). tool 도 주면 3D·Map 위쪽 토글 버튼도 생긴다
+  //   key·label을 주면 Displays에 켜고 끄는 칸이 생긴다 (visible: 처음 켜짐 여부, 기본 true · color: 범례 색 CSS). tool 도 주면 3D·Map 위쪽 토글 버튼도 생긴다
   addOverlay(overlay) {
     if (overlay.key && !(overlay.key in state.settings)) {
       state.settings[overlay.key] = overlay.visible !== false;
-      addDisplay(overlay.key, overlay.label || overlay.key);
+      addDisplay(overlay.key, overlay.label || overlay.key, overlay.color);
     }
     if (overlay.key && overlay.tool) addViewToolButton(overlay.tool, overlay.key);  // 3D·Map 위쪽 토글 버튼
     overlays.push(overlay);
@@ -1533,23 +1534,27 @@ const host = {
   }
 }
 
+const PLAN_COLOR = '#ff3d00';  // 진한 주황빨강 — odom 분홍·costmap 자홍·지도 파랑과 겹치지 않게
+const COSTMAP_LEGEND = 'linear-gradient(90deg, rgb(0,0,255), rgb(255,0,0) 70%, rgb(0,255,255) 70%, rgb(0,255,255) 85%, rgb(255,0,255) 85%)';  // 낮음→높음 · 몸 안 · 벽
+// [key, 이름, 범례 색 (CSS background) — 지도에 그리는 색과 같게]
 const displays = [
-  ['grid', 'Grid'],
-  ['map', 'Map'],
-  ['global_costmap', 'Global costmap'],
-  ['local_costmap', 'Local costmap'],
-  ['scan', 'Laser scan'],
-  ['path', 'Plan'],
-  ['local_plan', 'Local plan'],
-  ['robot', 'Robot model'],
-  ['urdf_visual', 'URDF visual'],
-  ['urdf_collision', 'URDF collision'],
-  ['tf', 'TF axes'],
-  ['odom', 'Odom'],
-  ['filtered', 'Odometry filtered'],
+  ['grid', 'Grid', '#3a4352'],
+  ['map', 'Map', 'linear-gradient(90deg, #1d2430 50%, #a9b4c6 50%)'],  // 벽 · 빈 곳
+  ['global_costmap', 'Global costmap', COSTMAP_LEGEND],
+  ['local_costmap', 'Local costmap', COSTMAP_LEGEND],
+  ['scan', 'Laser scan', 'rgb(255, 85, 85)'],
+  ['path', 'Plan', PLAN_COLOR],
+  ['local_plan', 'Local plan', '#54d18c'],
+  ['robot', 'Robot model', null],
+  ['urdf_visual', 'URDF visual', null],
+  ['urdf_collision', 'URDF collision', null],
+  ['tf', 'TF axes', 'linear-gradient(90deg, #ff4040 33%, #40d040 33% 66%, #4080ff 66%)'],  // x 빨강 · y 초록 · z 파랑
+  ['odom', 'Odom', '#ff5fd2'],
+  ['filtered', 'Odometry filtered', '#50dcff'],
+  ['trail', 'Robot trail (지나온 길)', 'linear-gradient(#1b2230 20%, #ffffff 20% 80%, #1b2230 80%)'],  // 흰 선 · 어두운 테두리
 ];
 
-function addDisplay(key, label) {
+function addDisplay(key, label, color) {
   const wrapper = document.createElement('label');
   const checkbox = document.createElement('input');
   checkbox.type = 'checkbox';
@@ -1560,10 +1565,13 @@ function addDisplay(key, label) {
     syncViewTools();
     scheduleUrlState();
   });
-  wrapper.append(checkbox, document.createTextNode(label));
+  const swatch = document.createElement('span');  // 범례: 지도에서 이 색으로 그린다
+  swatch.style.cssText = 'display:inline-block;width:16px;height:6px;border-radius:2px;margin:0 6px 0 2px;vertical-align:middle;flex:none';
+  if (color) swatch.style.background = color;
+  wrapper.append(checkbox, swatch, document.createTextNode(label));
   $('displays').append(wrapper);
 }
-for (const [key, label] of displays) addDisplay(key, label);
+for (const [key, label, color] of displays) addDisplay(key, label, color);
 
 function updateTopicRow(topicName, kind) {
   let entry = topicEntries.get(topicName);
@@ -2070,7 +2078,7 @@ function drawGridMessage(name, builder, alpha) {
   context.restore();
 }
 
-function drawPath(message, color, width) {
+function drawPath(message, color, width, marks = false) {
   if (!message || message.poses.length === 0) return;
   const transform = frameTransform(message.header.frame);
   if (!transform) return;
@@ -2084,6 +2092,37 @@ function drawPath(message, color, width) {
   }
   context.strokeStyle = color;
   context.lineWidth = width;
+  context.stroke();
+  if (!marks) return;
+  // 어디서 어디로: 시작 = 초록 점, 목적지 = 빨간 고리, 길을 따라 화면 40 px 마다 진행 방향 화살표
+  const screens = message.poses.map((pose) => {
+    const point = transformPoint(transform, pose.pose.position.x, pose.pose.position.y);
+    return worldToScreen(point.x, point.y);
+  });
+  context.fillStyle = color;
+  let travelled = 0;
+  for (let i = 1; i < screens.length; ++i) {
+    const dx = screens[i].x - screens[i - 1].x, dy = screens[i].y - screens[i - 1].y;
+    travelled += Math.hypot(dx, dy);
+    if (travelled < 40 || Math.hypot(dx, dy) < 0.5) continue;
+    travelled = 0;
+    const angle = Math.atan2(dy, dx);
+    context.beginPath();
+    context.moveTo(screens[i].x + 7 * Math.cos(angle), screens[i].y + 7 * Math.sin(angle));
+    context.lineTo(screens[i].x + 6 * Math.cos(angle + 2.5), screens[i].y + 6 * Math.sin(angle + 2.5));
+    context.lineTo(screens[i].x + 6 * Math.cos(angle - 2.5), screens[i].y + 6 * Math.sin(angle - 2.5));
+    context.closePath();
+    context.fill();
+  }
+  const first = screens[0], last = screens[screens.length - 1];
+  context.fillStyle = '#2ecc71';
+  context.beginPath();
+  context.arc(first.x, first.y, 5, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = '#ff3b30';
+  context.lineWidth = 2.5;
+  context.beginPath();
+  context.arc(last.x, last.y, 7, 0, Math.PI * 2);
   context.stroke();
 }
 
@@ -2177,6 +2216,34 @@ function drawOdometry() {
     const point = transformPoint(frame, message.pose.position.x, message.pose.position.y);
     const yaw = frame.yaw + yawOf(message.pose.orientation);
     drawYawArrow(worldToScreen(point.x, point.y), yaw, Math.max(0.35 * view.scale, 14), color, label);
+  }
+}
+
+// 로봇이 지나온 길 (map 의 base_footprint, 3 cm 마다) — RViz 처럼 선 + 0.3 m 마다 방향 화살표. 1 m 넘게 튀면 (위치를 다시 잡았다 · 지도를 바꿨다) 새로 시작
+const trail = [];
+function drawTrail() {
+  const pose = lookup('map', 'base_footprint');
+  if (pose) {
+    const last = trail[trail.length - 1];
+    if (last && Math.hypot(pose.x - last.x, pose.y - last.y) > 1.0) trail.length = 0;
+    if (!last || trail.length === 0 || Math.hypot(pose.x - last.x, pose.y - last.y) >= 0.03) trail.push({ x: pose.x, y: pose.y, yaw: pose.yaw });
+    if (trail.length > 4000) trail.splice(0, trail.length - 4000);
+  }
+  if (!state.settings.trail || trail.length < 2) return;
+  const screens = trail.map((p) => worldToScreen(p.x, p.y));
+  for (const [color, width] of [['rgba(27, 34, 48, 0.8)', 4], ['#ffffff', 2]]) {  // 어두운 테두리 위에 흰 선 (밝은 지도·어두운 벽 둘 다에서 보이게)
+    context.strokeStyle = color;
+    context.lineWidth = width;
+    context.beginPath();
+    screens.forEach((s, i) => (i === 0 ? context.moveTo(s.x, s.y) : context.lineTo(s.x, s.y)));
+    context.stroke();
+  }
+  let since = 0;
+  for (let i = 1; i < trail.length; ++i) {
+    since += Math.hypot(trail[i].x - trail[i - 1].x, trail[i].y - trail[i - 1].y);
+    if (since < 0.3) continue;
+    since = 0;
+    drawYawArrow(screens[i], trail[i].yaw, Math.max(0.12 * view.scale, 9), '#ffffff', '');
   }
 }
 
@@ -3269,10 +3336,11 @@ function render() {
   if (state.settings.map && showMap) drawGridMessage('map', mapCanvas, 1.0);
   if (state.settings.global_costmap) drawGridMessage('global_costmap/costmap', costmapCanvas, 0.55);
   if (state.settings.local_costmap) drawGridMessage('local_costmap/costmap', costmapCanvas, 0.6);
-  if (state.settings.path) drawPath(topic('plan'), '#6aa9ff', 2);
+  if (state.settings.path) drawPath(topic('plan'), PLAN_COLOR, 3, true);  // 밝은 지도 위에서도 보이게 (파랑은 지도·셀 선과 묻혔다)
   if (state.settings.local_plan) drawPath(topic('local_plan'), '#54d18c', 1.5);
   drawScan();
   drawTfAxes();
+  drawTrail();
   drawOdometry();
   drawGoal();
   drawWaypoints2d();
