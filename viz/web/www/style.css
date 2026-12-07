@@ -60,6 +60,8 @@ button, select, input, label, .view-tab, .view-tool, .btn-row, .panel h2, .field
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* 패널 값(상태·주소 등)은 드래그해 복사할 수 있게 — 이름(label)·버튼만 선택을 막는다 */
+.field .value { -webkit-user-select: text; user-select: text; }
 /* 텔레옵처럼 누르고 있는 버튼은 스크롤/확대 제스처도 막는다 */
 .btn-row button { touch-action: none; }
 #scene, #scene3d { touch-action: none; }
