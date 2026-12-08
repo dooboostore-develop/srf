@@ -3,6 +3,9 @@ import { button, buttonRow, row, setLevel } from './util.js';
 export function init(host) {
   const body = host.addPanel('Navigation');
   const status = row(body, 'goal');
+  // 지금 쓰는 경로 계획기 · 주행 제어기 (planner_server · controller_server 파라미터에서 읽는다)
+  const plannerRow = row(body, 'planner');
+  const controllerRow = row(body, 'controller');
   const hint = document.createElement('div');
   hint.className = 'muted';
   body.append(hint);
@@ -321,6 +324,41 @@ export function init(host) {
     }
   })();
 
+
+  (async () => {
+    // 플러그인 이름 → 알고리즘 (사람이 읽는 말)
+    const ALGO = {
+      NavfnPlanner: 'NavFn — 격자 Dijkstra (최단 경로)',
+      ThetaStarPlanner: 'Theta* — 격자 A* + 시야 직선 (꺾임 적음)',
+      SmacPlanner2D: 'Smac 2D — 격자 A*',
+      SmacPlannerHybrid: 'Smac Hybrid-A* — 회전 반경 고려 (차량형)',
+      RegulatedPurePursuitController: 'Regulated Pure Pursuit — 경로 앞 점 추종 (곡률·장애물 감속, 큰 각도는 제자리 회전)',
+      MPPIController: 'MPPI — 샘플 궤적 최적화 (모델 예측)',
+      DWBLocalPlanner: 'DWB — 속도 창 탐색 (Dynamic Window)',
+      RotationShimController: 'Rotation Shim — 먼저 제자리 회전 후 다른 제어기',
+    };
+    const short = (plugin) => { const name = String(plugin || '-').split('::').pop(); return ALGO[name] || name; };
+    try {
+      const planner = await host.getParameters('planner_server', ['planner_plugins']);
+      const ids = [...(planner.values?.planner_plugins || [])];
+      const plugins = ids.length ? (await host.getParameters('planner_server', ids.map((id) => `${id}.plugin`))).values || {} : {};
+      // planner_id 를 비운 목표는 이름 순 첫 플러그인 (planner_server: std::map 의 begin)
+      const fallback = [...ids].sort()[0];
+      plannerRow.textContent = ids.length
+        ? `${fallback} (${short(plugins[`${fallback}.plugin`])}) — 목록: ${ids.join(', ')}`
+        : '-';
+    } catch (error) {
+      plannerRow.textContent = `읽기 실패: ${error.message}`;
+    }
+    try {
+      const controller = await host.getParameters('controller_server', ['controller_plugins']);
+      const ids = [...(controller.values?.controller_plugins || [])];
+      const plugins = ids.length ? (await host.getParameters('controller_server', ids.map((id) => `${id}.plugin`))).values || {} : {};
+      controllerRow.textContent = ids.map((id) => `${id}: ${short(plugins[`${id}.plugin`])}`).join(', ') || '-';
+    } catch (error) {
+      controllerRow.textContent = `읽기 실패: ${error.message}`;
+    }
+  })();
 
   updateUi();
 }
