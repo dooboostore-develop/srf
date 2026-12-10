@@ -278,9 +278,9 @@ HttpServer::~HttpServer() {
   }
   {
     std::lock_guard<std::mutex> lock(threads_mutex_);
-    for (auto& thread : threads_) {
-      if (thread.joinable()) {
-        thread.join();
+    for (auto& worker : threads_) {
+      if (worker.thread.joinable()) {
+        worker.thread.join();
       }
     }
     threads_.clear();
@@ -340,7 +340,19 @@ void HttpServer::accept_loop() {
     timeout.tv_sec = 5;
     (void)::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
     std::lock_guard<std::mutex> lock(threads_mutex_);
-    threads_.emplace_back([this, fd] { handle_client(fd); });
+    threads_.erase(std::remove_if(threads_.begin(), threads_.end(),
+                                  [](Worker& worker) {
+                                    if (!worker.done->load()) return false;
+                                    worker.thread.join();
+                                    return true;
+                                  }),
+                   threads_.end());
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    threads_.push_back(Worker{std::thread([this, fd, done] {
+                                handle_client(fd);
+                                done->store(true);
+                              }),
+                              done});
   }
 }
 

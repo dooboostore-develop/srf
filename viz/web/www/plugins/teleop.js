@@ -56,6 +56,8 @@ export function init(host) {
     angular = 0;
     host.sendTwist('cmd_vel_teleop', 0, 0);
   }
+  // 누르고 있던 게 아니면 0 을 보내지 않는다: 아무 데나 클릭할 때마다 teleop(twist_mux 우선순위 100) 0 이 나가 주행이 0.5 s 씩 멈췄다
+  function release() { if (timer) stop(); }
 
   const forward = button(buttons, '↑', () => {});
   const left = button(buttons, '←', () => {});
@@ -75,10 +77,10 @@ export function init(host) {
       node.setPointerCapture(event.pointerId);
       start(linearValue(), angularValue());
     });
-    node.addEventListener('pointerup', stop);
-    node.addEventListener('pointercancel', stop);
+    node.addEventListener('pointerup', release);
+    node.addEventListener('pointercancel', release);
     node.addEventListener('pointerleave', (event) => {
-      if (event.buttons === 0) stop();
+      if (event.buttons === 0) release();
     });
   }
 
@@ -89,10 +91,10 @@ export function init(host) {
 
   // 포인터 업이 버튼 밖에서 발생해도 반드시 정지한다. (버튼이 눌린 채
   // timer가 계속 도는 것을 막는 안전장치)
-  window.addEventListener('pointerup', stop, true);
-  window.addEventListener('pointercancel', stop, true);
-  window.addEventListener('blur', stop);
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+  window.addEventListener('blur', release);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) stop();
+    if (document.hidden) release();
   });
 }

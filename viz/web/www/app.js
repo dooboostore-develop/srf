@@ -1780,10 +1780,13 @@ function screenToWorld(x, y) {
     y: view.cy - (y - canvas.clientHeight / 2) / view.scale,
   };
 }
+let mapSize = null;  // render 동안만: 점마다 DOM 크기를 읽지 않게 (스캔·mesh 는 프레임마다 수천 점)
 function worldToScreen(x, y) {
+  const width = mapSize ? mapSize.width : canvas.clientWidth;
+  const height = mapSize ? mapSize.height : canvas.clientHeight;
   return {
-    x: canvas.clientWidth / 2 + (x - view.cx) * view.scale,
-    y: canvas.clientHeight / 2 - (y - view.cy) * view.scale,
+    x: width / 2 + (x - view.cx) * view.scale,
+    y: height / 2 - (y - view.cy) * view.scale,
   };
 }
 
@@ -2353,16 +2356,21 @@ function drawRobotModel2d() {
     context.fillStyle = fill;
     context.strokeStyle = stroke;
     context.lineWidth = 0.6;
+    const width = canvas.clientWidth / 2;  // DOM 크기 읽기를 삼각형마다 하지 않게 한 번만
+    const height = canvas.clientHeight / 2;
+    const k = view.scale;
     for (const item of items) {
+      const m = item.transform;
       for (const triangle of item.triangles) {
-        const points = triangle.map((vertex) => {
-          const local = mat4Apply(item.transform, vertex);
-          return toScreen([local[0], local[1]]);
-        });
         context.beginPath();
-        context.moveTo(points[0].x, points[0].y);
-        context.lineTo(points[1].x, points[1].y);
-        context.lineTo(points[2].x, points[2].y);
+        for (let v = 0; v < 3; ++v) {
+          const p = triangle[v];
+          const lx = m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3];
+          const ly = m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3];
+          const sx = width + (base.x + c * lx - s * ly - view.cx) * k;
+          const sy = height - (base.y + s * lx + c * ly - view.cy) * k;
+          if (v === 0) context.moveTo(sx, sy); else context.lineTo(sx, sy);
+        }
         context.closePath();
         context.fill();
         if (stroke) context.stroke();
@@ -2434,9 +2442,10 @@ function drawGoal() {
   context.stroke();
 }
 
+let size3d = null;  // draw3d 동안만: 점마다 DOM 크기를 읽지 않게 (mesh 는 프레임마다 수천 점)
 function project3d(x, y, z) {
-  const width = canvas3d.clientWidth;
-  const height = canvas3d.clientHeight;
+  const width = size3d ? size3d.width : canvas3d.clientWidth;
+  const height = size3d ? size3d.height : canvas3d.clientHeight;
   if (width < 2 || height < 2) return null;
   const dx = x - camera3d.tx;
   const dy = y - camera3d.ty;
@@ -2657,8 +2666,15 @@ function draw3dMesh(items, transform, options = {}) {
   faces.sort((a, b) => b.depth - a.depth);
   const [r, g, b] = color;
   context3d.lineJoin = 'round';
+  const styles = new Map();  // 같은 색 문자열을 면마다 다시 만들지 않는다 (색은 shade 로 몇백 가지뿐)
   for (const face of faces) {
-    context3d.fillStyle = `rgba(${Math.round(r * face.shade)},${Math.round(g * face.shade)},${Math.round(b * face.shade)},${alpha})`;
+    const key = Math.round(r * face.shade) * 65536 + Math.round(g * face.shade) * 256 + Math.round(b * face.shade);
+    let style = styles.get(key);
+    if (!style) {
+      style = `rgba(${Math.round(r * face.shade)},${Math.round(g * face.shade)},${Math.round(b * face.shade)},${alpha})`;
+      styles.set(key, style);
+    }
+    context3d.fillStyle = style;
     context3d.beginPath();
     context3d.moveTo(face.points[0].x, face.points[0].y);
     context3d.lineTo(face.points[1].x, face.points[1].y);
@@ -3155,6 +3171,11 @@ function draw3d() {
   const width = canvas3d.clientWidth;
   const height = canvas3d.clientHeight;
   if (width < 2 || height < 2) return;
+  size3d = { width, height };
+  try { draw3dScene(width, height); } finally { size3d = null; }
+}
+
+function draw3dScene(width, height) {
   context3d.clearRect(0, 0, width, height);
   if ($('follow').checked) {
     const pose = robotPose();
@@ -3314,11 +3335,16 @@ function render() {
     requestAnimationFrame(render);
     return;
   }
+  if (activeView && activeView !== 'map') {  // Camera·MoveIt 등 다른 화면: 안 보이는 지도를 그리지 않는다
+    requestAnimationFrame(render);
+    return;
+  }
   if (!Number.isFinite(view.scale) || view.scale <= 0) {
     view.scale = 60;  // 어떤 이유로든 scale이 깨지면 복구
   }
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
+  mapSize = { width, height };
   context.clearRect(0, 0, width, height);
   if ($('follow').checked) {
     const pose = robotPose();
@@ -3362,6 +3388,7 @@ function render() {
   } catch (error) {
     console.error('render', error);
   }
+  mapSize = null;
   requestAnimationFrame(render);
 }
 requestAnimationFrame(render);
@@ -3421,7 +3448,9 @@ window.addEventListener('keyup', (event) => {
 });
 window.addEventListener('blur', () => {
   keys.clear();
-  if (teleopTimer) { clearInterval(teleopTimer); teleopTimer = null; }
+  if (!teleopTimer) return;  // 키로 몰던 중이 아니면 0 을 보내지 않는다 (teleop 0 이 0.5 s 동안 주행을 막는다)
+  clearInterval(teleopTimer);
+  teleopTimer = null;
   sendTwist('cmd_vel_teleop', 0, 0);
 });
 

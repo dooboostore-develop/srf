@@ -69,7 +69,12 @@ class HttpServer {
   std::mutex clients_mutex_;
   std::vector<std::shared_ptr<Client>> clients_;
   std::mutex threads_mutex_;
-  std::vector<std::thread> threads_;
+  // 요청마다 스레드 하나. 끝난 스레드는 다음 accept 때 join 해서 거둔다 (안 거두면 스택이 남아 요청마다 ~8 MB 가상 메모리가 샌다).
+  struct Worker {
+    std::thread thread;
+    std::shared_ptr<std::atomic<bool>> done;
+  };
+  std::vector<Worker> threads_;
   // 늦게 붙은 브라우저에도 지도/상태/모델 목록을 주기 위해 최신 프레임을 토픽별로 보관한다.
   // 고주기 토픽(tf/scan/odom)은 다음 메시지가 금방 오므로 캐시하지 않는다.
   // tf_static만 발행자별로 여러 프레임을 보관한다.
