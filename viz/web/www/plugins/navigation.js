@@ -1,4 +1,4 @@
-import { button, buttonRow, row, setLevel } from './util.js';
+import { button, buttonRow, row, setLevel, numberDialog } from './util.js';
 
 export function init(host) {
   const body = host.addPanel('Navigation');
@@ -159,73 +159,9 @@ export function init(host) {
   const costmapGrid = document.createElement('div');
   costmapGrid.className = 'moveit-grid';
   body.append(costmapGrid);
-  // 값 입력은 라이브 input 대신 클릭 → 확인 다이얼로그로 받는다.
+  // 값 입력은 라이브 input 대신 클릭 → 확인 다이얼로그로 받는다 (util.js numberDialog).
   // 주행/파라미터 갱신 중에 입력 중인 값이 서버 값으로 덮어써지지 않게 한다.
-  const editDialog = document.createElement('dialog');
-  editDialog.className = 'edit-dialog';
-  const editForm = document.createElement('form');
-  const editTitle = document.createElement('div');
-  editTitle.className = 'edit-title';
-  const editCurrent = document.createElement('div');
-  editCurrent.className = 'edit-current';
-  const editLabel = document.createElement('label');
-  const editCaption = document.createElement('span');
-  editCaption.textContent = '새 값';
-  const editInput = document.createElement('input');
-  editInput.type = 'number';
-  editInput.step = 'any';
-  editInput.required = true;
-  editLabel.append(editCaption, editInput);
-  const editButtons = document.createElement('div');
-  editButtons.className = 'btn-row';
-  editForm.append(editTitle, editCurrent, editLabel, editButtons);
-  editDialog.append(editForm);
-  body.append(editDialog);
-
-  let editResolve = null;
-  const finishEdit = (value) => {
-    if (!editResolve) return;
-    const resolve = editResolve;
-    editResolve = null;
-    if (editDialog.open) editDialog.close();
-    resolve(value);
-  };
-  editForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const value = Number(editInput.value);
-    if (!Number.isFinite(value)) {
-      editInput.reportValidity();
-      return;
-    }
-    finishEdit(value);
-  });
-  editDialog.addEventListener('cancel', (event) => {
-    event.preventDefault();
-    finishEdit(null);
-  });
-  editDialog.addEventListener('close', () => finishEdit(null));
-  const cancelEdit = document.createElement('button');
-  cancelEdit.type = 'button';
-  cancelEdit.textContent = '취소';
-  cancelEdit.addEventListener('click', () => finishEdit(null));
-  const applyEdit = document.createElement('button');
-  applyEdit.type = 'button';
-  applyEdit.className = 'primary';
-  applyEdit.textContent = '확인';
-  applyEdit.addEventListener('click', () => editForm.requestSubmit());
-  editButtons.append(cancelEdit, applyEdit);
-
-  const openNumberDialog = (caption, value, step) => new Promise((resolve) => {
-    editResolve = resolve;
-    editTitle.textContent = caption;
-    editCurrent.textContent = `현재값: ${value}`;
-    editCaption.textContent = '새 값';
-    editInput.step = 'any';
-    editInput.value = String(value);
-    editDialog.showModal();
-    editInput.focus();
-    editInput.select();
-  });
+  const openNumberDialog = numberDialog(body);
 
   const numberField = (label, value, step) => {
     const wrapper = document.createElement('div');
