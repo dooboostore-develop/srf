@@ -1,7 +1,6 @@
 #pragma once
 
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -66,8 +65,6 @@ class VizWeb {
     ContextLink::TopicSpec spec;
     bool subscribed = false;
     std::string source = "core";
-    bool leased = false;  // topic/lease 로만 구독 중 — lease_until 이 지나면 푼다
-    std::chrono::steady_clock::time_point lease_until{};
   };
 
   void shutdown();
@@ -75,7 +72,6 @@ class VizWeb {
   bool register_topic(const ContextLink::TopicSpec& spec, const std::string& source,
                       bool subscribe, std::string& error);
   bool set_topic_subscription(const std::string& name, bool subscribe, std::string& error);
-  void expire_leases();
   [[nodiscard]] Json topic_list_json() const;
 
   VizWebOptions options_;

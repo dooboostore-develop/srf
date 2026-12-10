@@ -195,39 +195,6 @@ void VizWeb::register_topic_rpc() {
     return result;
   });
 
-  // 보는 동안만 구독 (예: Camera 탭 영상): 브라우저가 보는 동안 몇 초마다 다시 빌리고, 아무 브라우저도 안 빌리면
-  // seconds 뒤 게이트웨이가 구독을 푼다 → 로봇도 안 보낸다. 브라우저마다 참조 수를 세는 것과 같지만, 탭을 닫거나
-  // 연결이 끊겨도 따로 치울 것이 없다. 이미 늘 구독 중인 토픽 (기본 · Topics 체크) 은 건드리지 않는다.
-  rpc_->add("topic/lease", [this](const Json& params, const WebRpc::Notify&) {
-    ContextLink::TopicSpec spec;
-    spec.name = params["name"].as_string();
-    spec.kind = static_cast<net::Kind>(params["kind"].as_int(static_cast<int>(net::Kind::Image)));
-    spec.qos = qos_from_name(params["qos"].as_string("sensor"));
-    bool held = false;
-    {
-      std::lock_guard<std::mutex> lock(topics_mutex_);
-      const auto found = topics_.find(spec.name);
-      held = found != topics_.end() && found->second.subscribed && !found->second.leased;
-    }
-    std::string error;
-    const bool ok = held || register_topic(spec, params["source"].as_string("plugin"), true, error);
-    if (ok && !held) {
-      std::lock_guard<std::mutex> lock(topics_mutex_);
-      const auto found = topics_.find(spec.name);
-      if (found != topics_.end() && found->second.subscribed) {
-        found->second.leased = true;
-        found->second.lease_until = std::chrono::steady_clock::now() +
-            std::chrono::milliseconds(static_cast<int>(std::clamp(params["seconds"].as_double(5.0), 1.0, 60.0) * 1000));
-      }
-    }
-    Json result = Json::object();
-    result["ok"] = ok;
-    if (!error.empty()) {
-      result["error"] = error;
-    }
-    return result;
-  });
-
   rpc_->add("topic/unsubscribe", [this](const Json& params, const WebRpc::Notify&) {
     std::string error;
     const bool ok = set_topic_subscription(params["name"].as_string(), false, error);
@@ -299,7 +266,6 @@ bool VizWeb::set_topic_subscription(const std::string& name, bool subscribe,
     error = "등록되지 않은 토픽이다";
     return false;
   }
-  found->second.leased = false;  // 손으로 켜고 끈 것은 빌린 것이 아니다 (켜면 계속 켜 둔다)
   if (found->second.subscribed == subscribe) {
     return true;
   }
@@ -319,20 +285,6 @@ bool VizWeb::set_topic_subscription(const std::string& name, bool subscribe,
   }
   found->second.subscribed = subscribe;
   return true;
-}
-
-void VizWeb::expire_leases() {
-  const auto now = std::chrono::steady_clock::now();
-  std::lock_guard<std::mutex> lock(topics_mutex_);
-  for (auto& [name, entry] : topics_) {
-    if (!entry.leased || now < entry.lease_until) continue;
-    entry.leased = false;
-    try {
-      if (link_ && link_->unsubscribe(name)) entry.subscribed = false;
-    } catch (const std::exception& exception) {
-      std::fprintf(stderr, "[viz-web] unsubscribe %s 실패: %s\n", name.c_str(), exception.what());
-    }
-  }
 }
 
 Json VizWeb::topic_list_json() const {
@@ -372,7 +324,6 @@ int VizWeb::run() {
 
   while (!stop_.load() && !g_stop.load()) {
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    expire_leases();
   }
   shutdown();
   return 0;
