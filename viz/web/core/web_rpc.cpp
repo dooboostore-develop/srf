@@ -457,6 +457,21 @@ void register_default_web_rpc(WebRpc& rpc, Context& context) {
     }
   });
 
+  // 장비 명령 (resource_monitor): 한 번 실행 · 웹 터미널 (출력은 토픽 system/terminal/out). 그대로 넘긴다
+  for (const char* service : {"system/command", "system/terminal/open", "system/terminal/in", "system/terminal/resize", "system/terminal/close"}) {
+    rpc.add(service, [&context, service](const Json& params, const WebRpc::Notify&) {
+      try {
+        const auto response = context.services().call<msgs::String, msgs::String>(service, msgs::String{params.dump()});
+        return Json::parse(response.data).value_or(Json(response.data));
+      } catch (const std::exception& error) {
+        Json result = Json::object();
+        result["ok"] = false;
+        result["error"] = std::string(service) + " 없음: " + error.what();
+        return result;
+      }
+    });
+  }
+
   rpc.add("map/load", [&context](const Json& params, const WebRpc::Notify&) {
     const std::string name = params["name"].as_string();
     const auto response = context.services().call<msgs::nav2::LoadMapRequest,

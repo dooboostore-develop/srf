@@ -46,6 +46,7 @@ std::vector<ContextLink::TopicSpec> default_forward_topics() {
       {"slam_status", Kind::String, QOS_LATCHED},
       {"goal_status", Kind::String, QOS_LATCHED},
       {"collision_status", Kind::String, QOS_LATCHED},
+      {"system/terminal/out", Kind::String, QoS{100}},  // resource_monitor 웹 터미널 출력 (40 ms 묶음 — 끊김 없게 깊게)
   };
   return topics;
 }

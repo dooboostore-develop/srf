@@ -19,7 +19,29 @@ const STYLE = `
 .res-cores i.bad { background:var(--bad); }
 .res-spark { width:100%; height:44px; background:rgba(255,255,255,.04); border-radius:4px; margin-top:6px; }
 .res-note { font-size:11px; color:#8e9bb0; margin-top:4px; }
+.res-cmds { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:6px; }
+.res-cmds button.danger { color:var(--bad); }
+.res-term { height:320px; background:#000; border-radius:4px; overflow:hidden; }
+.res-term[hidden] { display:none; }
 `;
+
+// 장비 명령 버튼: 웹 터미널에 쳐 준다. confirm 이 있으면 확인 창 뒤. oneShot 은 터미널이 아니라 system/command 로 (엔진의 자식 sh 라 $PPID = 엔진).
+// 엔진 다시 켜기: 엔진 (pid $PPID) 의 명령줄 · 작업 폴더 · 표준 출력 파일 (pak: artifacts/logs/engine.log) 을 읽어 두고, 분리된 (setsid) 셸이 끄고 같은 것으로 다시 켠다
+const RESTART_ENGINE = "setsid -f sh -c 'p=$1; c=$(mktemp) && cat /proc/$p/cmdline >$c || exit 1; d=$(readlink /proc/$p/cwd); "
+  + "l=$(readlink /proc/$p/fd/1); case \"$l\" in /*) ;; *) l=/dev/null ;; esac; sleep 1; kill $p; "
+  + "for i in $(seq 50); do kill -0 $p 2>/dev/null || break; sleep 0.2; done; kill -9 $p 2>/dev/null; "
+  + "cd \"$d\" && exec <$c && rm -f $c && exec xargs -0 env >\"$l\" 2>&1' sh $PPID </dev/null >/dev/null 2>&1; "
+  + "echo \"엔진 pid $PPID: 1 초 뒤 끄고 같은 명령 ($(tr '\\0' ' ' </proc/$PPID/cmdline)) 으로 다시 켭니다\"";
+const PRESETS = [
+  { title: '네트워크', cmd: 'ip -br addr' },
+  { title: 'WiFi', cmd: 'nmcli -f IN-USE,SSID,SIGNAL,RATE dev wifi 2>/dev/null || iwconfig' },
+  { title: '디스크', cmd: 'df -h' },
+  { title: 'uptime', cmd: 'uptime' },
+  { title: '엔진 다시 켜기', cmd: RESTART_ENGINE, oneShot: true, confirm: '엔진을 끄고 같은 명령으로 다시 켭니다. 몇 초 동안 연결이 끊깁니다.' },
+  { title: '재부팅', cmd: 'sudo reboot', confirm: '로봇을 재부팅합니다 (터미널에 sudo 비밀번호).' },
+  { title: '전원 끄기', cmd: 'sudo shutdown -h now', confirm: '로봇 전원을 끕니다 — 다시 켜려면 손으로. (터미널에 sudo 비밀번호)' },
+];
+const SAVED_KEY = 'srf.resources.commands';  // 직접 만든 버튼 [{title, cmd}]
 
 function installStyle() {
   if (document.getElementById('resources-plugin-style')) return;
@@ -141,10 +163,139 @@ export function init(host) {
     }
   });
 
+  initTerminal(host);
+
   setInterval(() => {  // 메시지가 끊기면 알린다
     if (last && performance.now() - last > 4000) {
       state.textContent = '끊김';
       state.style.color = 'var(--bad)';
     }
   }, 1000);
+}
+
+// 웹 터미널 (resource_monitor 의 system/terminal/* · 토픽 system/terminal/out). [열기] 를 눌러야 로봇에 셸이 열린다
+function initTerminal(host) {
+  const body = host.addPanel('명령 · 터미널');
+  const buttons = element('div', 'res-cmds');
+  const box = element('div', 'res-term');
+  box.hidden = true;
+  const note = element('div', 'res-note', '버튼은 터미널에 명령을 쳐 준다 (sudo 는 비밀번호를 터미널에). 우클릭 = 만든 버튼 지우기. 10 분 입력이 없으면 닫힌다.');
+  body.append(buttons, box, note);
+  let term = null;
+  let fit = null;
+  let id = null;
+  let opening = null;
+  let queue = '';
+  let sending = false;
+
+  const flush = async () => {
+    sending = true;
+    while (queue && id !== null) {
+      const data = queue;
+      queue = '';
+      const reply = await host.rpc('system/terminal/in', { id, data }).catch((error) => ({ ok: false, error: error.message }));
+      if (!reply.ok) term.write(`\r\n[입력 실패: ${reply.error}]\r\n`);
+    }
+    sending = false;
+  };
+  const type = (data) => { queue += data; if (!sending) flush(); };
+
+  const open = async () => {
+    if (id !== null) return true;
+    if (opening) return opening;
+    opening = (async () => {
+      if (!term) {
+        if (!document.getElementById('xterm-style')) {
+          const link = document.createElement('link');
+          link.id = 'xterm-style';
+          link.rel = 'stylesheet';
+          link.href = '/vendor/xterm/xterm.css';
+          document.head.append(link);
+        }
+        const [{ Terminal }, { FitAddon }] = await Promise.all([import('/vendor/xterm/xterm.mjs'), import('/vendor/xterm/addon-fit.mjs')]);
+        term = new Terminal({ fontSize: 12, scrollback: 5000, convertEol: false });
+        fit = new FitAddon();
+        term.loadAddon(fit);
+        box.hidden = false;
+        term.open(box);
+        term.onData(type);
+        term.onResize(({ cols, rows }) => { if (id !== null) host.rpc('system/terminal/resize', { id, cols, rows }).catch(() => {}); });
+        new ResizeObserver(() => { if (!box.hidden) fit.fit(); }).observe(box);
+      }
+      box.hidden = false;
+      fit.fit();
+      const reply = await host.rpc('system/terminal/open', { cols: term.cols, rows: term.rows }).catch((error) => ({ ok: false, error: error.message }));
+      if (!reply.ok) {
+        term.write(`[열기 실패: ${reply.error}]\r\n`);
+        return false;
+      }
+      id = reply.id;
+      toggle.textContent = '터미널 닫기';
+      term.focus();
+      return true;
+    })();
+    try { return await opening; } finally { opening = null; }
+  };
+
+  host.onTopic('system/terminal/out', (message) => {
+    let value;
+    try { value = JSON.parse(message.data); } catch { return; }
+    if (id === null || value.id !== id) return;
+    if (value.exit !== undefined) {
+      term.write(`\r\n[셸 끝: exit ${value.exit}${value.reason ? ` · ${value.reason === 'idle' ? '입력 없음' : value.reason}` : ''}]\r\n`);
+      id = null;
+      toggle.textContent = '터미널 열기';
+    } else {
+      term.write(value.data);
+    }
+  });
+
+  const run = async (preset) => {
+    if (preset.confirm && !window.confirm(`${preset.title}: ${preset.confirm}\n\n${preset.cmd}`)) return;
+    if (!(await open())) return;
+    if (preset.oneShot) {
+      const reply = await host.rpc('system/command', { cmd: preset.cmd, timeout_s: 4 }).catch((error) => ({ ok: false, output: error.message }));
+      term.write(`\r\n[${preset.title}] ${String(reply.output ?? reply.error ?? '').replace(/\n/g, '\r\n')}\r\n`);
+      return;
+    }
+    type(`${preset.cmd}\r`);
+  };
+
+  const saved = () => { try { return JSON.parse(localStorage.getItem(SAVED_KEY)) || []; } catch { return []; } };
+  const toggle = element('button', '', '터미널 열기');
+  toggle.addEventListener('click', () => {
+    if (id === null) { open(); return; }
+    host.rpc('system/terminal/close', { id }).catch(() => {});  // {id, exit} 가 오면 정리된다
+  });
+  const render = () => {
+    const add = element('button', '', '+ 버튼');
+    add.title = '명령을 버튼으로 저장 (이 브라우저에만)';
+    add.addEventListener('click', () => {
+      const cmd = window.prompt('터미널에 칠 명령');
+      if (!cmd) return;
+      const title = window.prompt('버튼 이름', cmd.slice(0, 20));
+      if (!title) return;
+      localStorage.setItem(SAVED_KEY, JSON.stringify([...saved(), { title, cmd }]));
+      render();
+    });
+    const made = saved().map((preset, index) => {
+      const button = element('button', '', preset.title);
+      button.title = preset.cmd;
+      button.addEventListener('click', () => run(preset));
+      button.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        if (!window.confirm(`버튼 '${preset.title}' 지우기?`)) return;
+        localStorage.setItem(SAVED_KEY, JSON.stringify(saved().filter((_, i) => i !== index)));
+        render();
+      });
+      return button;
+    });
+    buttons.replaceChildren(toggle, ...PRESETS.map((preset) => {
+      const button = element('button', preset.confirm ? 'danger' : '', preset.title);
+      button.title = preset.cmd;
+      button.addEventListener('click', () => run(preset));
+      return button;
+    }), ...made, add);
+  };
+  render();
 }
