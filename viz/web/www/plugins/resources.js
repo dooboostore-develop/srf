@@ -186,19 +186,19 @@ function initTerminal(host) {
   let id = null;
   let opening = null;
   let queue = '';
-  let sending = false;
+  let flushTimer = 0;
 
-  const flush = async () => {
-    sending = true;
-    while (queue && id !== null) {
-      const data = queue;
-      queue = '';
-      const reply = await host.rpc('system/terminal/in', { id, data }).catch((error) => ({ ok: false, error: error.message }));
-      if (!reply.ok) term.write(`\r\n[입력 실패: ${reply.error}]\r\n`);
+  // 입력은 토픽으로 (응답을 기다리지 않는다): 서비스는 키마다 왕복 · 로봇의 RPC 줄 (다른 느린 서비스 뒤) 에 서서 느리고 5 s 에 끊겼다.
+  // 같은 틱에 온 키는 모아 한 번에, 긴 붙여넣기는 4096 자씩 (선 위 문자열 65535 바이트 한계)
+  const flush = () => {
+    flushTimer = 0;
+    if (id === null) { queue = ''; return; }
+    for (let at = 0; at < queue.length; at += 4096) {
+      host.sendString('system/terminal/in', JSON.stringify({ id, data: queue.slice(at, at + 4096) }));
     }
-    sending = false;
+    queue = '';
   };
-  const type = (data) => { queue += data; if (!sending) flush(); };
+  const type = (data) => { queue += data; if (!flushTimer) flushTimer = setTimeout(flush, 0); };
 
   const open = async () => {
     if (id !== null) return true;

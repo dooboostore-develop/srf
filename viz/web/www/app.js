@@ -985,6 +985,11 @@ function sendTwist(topicName, linear, angular) {
   writer.f64(0); writer.f64(0); writer.f64(angular);
   return sendBinary(topicName, 1, writer.data);
 }
+function sendString(topicName, text) {
+  const writer = new Writer();
+  writer.str(text);  // u16 길이: 65535 바이트까지 — 긴 것은 부르는 쪽이 나눠 보낸다
+  return sendBinary(topicName, 2, writer.data);
+}
 const goalSentListeners = [];
 function addGoalSentListener(listener) { goalSentListeners.push(listener); }
 const poseSentListeners = [];
@@ -1396,6 +1401,7 @@ const host = {
     return rpc('params/get', { node, names });
   },
   sendTwist,
+  sendString,
   setTeleopSpeed(linear, angular) {
     const nextLinear = Number(linear);
     const nextAngular = Number(angular);

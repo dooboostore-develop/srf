@@ -146,7 +146,8 @@ struct ContextLink::Impl {
     if (!message) {
       return false;
     }
-    const QoS qos = frame.kind == net::Kind::Twist ? QOS_COMMAND : QOS_DEFAULT;
+    // 문자열 (터미널 입력 같은 명령) 은 버리지 않는다 — KEEP_LAST 면 선이 막힐 때 오래된 것부터 버려 글자가 빠진다
+    const QoS qos = frame.kind == net::Kind::Twist ? QOS_COMMAND : frame.kind == net::Kind::String ? QOS_KEEP_ALL : QOS_DEFAULT;
     codec->publish(context.topics(), frame.topic, message, qos);
     return true;
   }
