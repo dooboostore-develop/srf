@@ -355,14 +355,24 @@ export function init(host) {
         }
         ctx.fill();
         ctx.stroke();
-        ctx.beginPath();  // 방향
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x + Math.cos(yaw) * (radius + 8), p.y - Math.sin(yaw) * (radius + 8));
+        const pose = marker.properties?.pose;  // 물품: standing | lying — 누운 것은 orientation 이 긴 축
+        ctx.beginPath();
+        if (pose === 'lying') {  // 긴 축: 가운데를 지나는 양 끝 선 (길이 properties.length, 모르면 12 cm)
+          const half = Math.max(radius + 6, ((Number(marker.properties.length) || 0.12) / 2) * scale);
+          ctx.moveTo(p.x - Math.cos(yaw) * half, p.y + Math.sin(yaw) * half);
+          ctx.lineTo(p.x + Math.cos(yaw) * half, p.y - Math.sin(yaw) * half);
+          ctx.lineWidth = 3;
+        } else {  // 방향
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + Math.cos(yaw) * (radius + 8), p.y - Math.sin(yaw) * (radius + 8));
+        }
         ctx.stroke();
+        ctx.lineWidth = 1.5;
         ctx.fillStyle = '#e8eef8';
         ctx.font = '12px system-ui';
         const z = marker.pose.position.z ? ` z${marker.pose.position.z.toFixed(2)}` : '';
-        ctx.fillText(`${marker.name}${z}`, p.x + radius + 4, p.y - radius - 2);
+        const how = pose === 'lying' ? ` 누움 ${Math.round(((yaw * 180) / Math.PI + 360) % 180)}°` : pose === 'standing' ? ' 섬' : '';
+        ctx.fillText(`${marker.name}${z}${how}`, p.x + radius + 4, p.y - radius - 2);
       }
     },
     draw3d(ctx, { project3d }) {
